@@ -1,0 +1,481 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B10000000000000000000002 /* DiceTownApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* DiceTownApp.swift */; };
+		B10000000000000000000003 /* GameModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000003 /* GameModels.swift */; };
+		B10000000000000000000004 /* BoardDefinition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* BoardDefinition.swift */; };
+		B10000000000000000000005 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000005 /* KeychainStore.swift */; };
+		B10000000000000000000006 /* GameEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* GameEngine.swift */; };
+		B10000000000000000000007 /* LocalStrategyAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* LocalStrategyAgent.swift */; };
+		B10000000000000000000008 /* LLMAgentClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* LLMAgentClient.swift */; };
+		B10000000000000000000009 /* AgentOrchestrator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* AgentOrchestrator.swift */; };
+		B1000000000000000000000A /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000A /* SoundEngine.swift */; };
+		B1000000000000000000000B /* HapticsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* HapticsManager.swift */; };
+		B1000000000000000000000C /* CartoonTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000C /* CartoonTheme.swift */; };
+		B1000000000000000000000D /* BoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000D /* BoardView.swift */; };
+		B1000000000000000000000E /* LobbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* LobbyView.swift */; };
+		B1000000000000000000000F /* SidePanelViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000F /* SidePanelViews.swift */; };
+		B10000000000000000000010 /* TradeSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000010 /* TradeSheetView.swift */; };
+		B10000000000000000000011 /* AgentSetupAndRulesSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* AgentSetupAndRulesSheets.swift */; };
+		B10000000000000000000012 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* ContentView.swift */; };
+		B10000000000000000000014 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* Assets.xcassets */; };
+		B10000000000000000000016 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* PrivacyInfo.xcprivacy */; };
+		B10000000000000000000018 /* DiceTownEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000018 /* DiceTownEngineTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F10000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D10000000000000000000002;
+			remoteInfo = DiceTown;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000001 /* DiceTown.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DiceTown.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000002 /* DiceTownApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiceTownApp.swift; sourceTree = "<group>"; };
+		A10000000000000000000003 /* GameModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModels.swift; sourceTree = "<group>"; };
+		A10000000000000000000004 /* BoardDefinition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardDefinition.swift; sourceTree = "<group>"; };
+		A10000000000000000000005 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		A10000000000000000000006 /* GameEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameEngine.swift; sourceTree = "<group>"; };
+		A10000000000000000000007 /* LocalStrategyAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStrategyAgent.swift; sourceTree = "<group>"; };
+		A10000000000000000000008 /* LLMAgentClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMAgentClient.swift; sourceTree = "<group>"; };
+		A10000000000000000000009 /* AgentOrchestrator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentOrchestrator.swift; sourceTree = "<group>"; };
+		A1000000000000000000000A /* SoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEngine.swift; sourceTree = "<group>"; };
+		A1000000000000000000000B /* HapticsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticsManager.swift; sourceTree = "<group>"; };
+		A1000000000000000000000C /* CartoonTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartoonTheme.swift; sourceTree = "<group>"; };
+		A1000000000000000000000D /* BoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardView.swift; sourceTree = "<group>"; };
+		A1000000000000000000000E /* LobbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LobbyView.swift; sourceTree = "<group>"; };
+		A1000000000000000000000F /* SidePanelViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidePanelViews.swift; sourceTree = "<group>"; };
+		A10000000000000000000010 /* TradeSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeSheetView.swift; sourceTree = "<group>"; };
+		A10000000000000000000011 /* AgentSetupAndRulesSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSetupAndRulesSheets.swift; sourceTree = "<group>"; };
+		A10000000000000000000012 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A10000000000000000000014 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A10000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A10000000000000000000016 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A10000000000000000000017 /* DiceTownTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiceTownTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000018 /* DiceTownEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiceTownEngineTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D10000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D20000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		C10000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				C10000000000000000000002 /* DiceTown */,
+				C10000000000000000000009 /* DiceTownTests */,
+				C10000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C10000000000000000000002 /* DiceTown */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000002 /* DiceTownApp.swift */,
+				C10000000000000000000004 /* Models */,
+				C10000000000000000000005 /* Engine */,
+				C10000000000000000000006 /* AI */,
+				C10000000000000000000007 /* Audio */,
+				C10000000000000000000008 /* Views */,
+				A10000000000000000000014 /* Assets.xcassets */,
+				A10000000000000000000015 /* Info.plist */,
+				A10000000000000000000016 /* PrivacyInfo.xcprivacy */,
+			);
+			path = DiceTown;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000001 /* DiceTown.app */,
+				A10000000000000000000017 /* DiceTownTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000004 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000003 /* GameModels.swift */,
+				A10000000000000000000004 /* BoardDefinition.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000005 /* Engine */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000005 /* KeychainStore.swift */,
+				A10000000000000000000006 /* GameEngine.swift */,
+			);
+			path = Engine;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000006 /* AI */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000007 /* LocalStrategyAgent.swift */,
+				A10000000000000000000008 /* LLMAgentClient.swift */,
+				A10000000000000000000009 /* AgentOrchestrator.swift */,
+			);
+			path = AI;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000007 /* Audio */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000000A /* SoundEngine.swift */,
+				A1000000000000000000000B /* HapticsManager.swift */,
+			);
+			path = Audio;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000008 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000000C /* CartoonTheme.swift */,
+				A1000000000000000000000D /* BoardView.swift */,
+				A1000000000000000000000E /* LobbyView.swift */,
+				A1000000000000000000000F /* SidePanelViews.swift */,
+				A10000000000000000000010 /* TradeSheetView.swift */,
+				A10000000000000000000011 /* AgentSetupAndRulesSheets.swift */,
+				A10000000000000000000012 /* ContentView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000009 /* DiceTownTests */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000018 /* DiceTownEngineTests.swift */,
+			);
+			path = DiceTownTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		D10000000000000000000002 /* DiceTown */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E10000000000000000000002 /* Build configuration list for PBXNativeTarget "DiceTown" */;
+			buildPhases = (
+				D10000000000000000000003 /* Sources */,
+				D10000000000000000000004 /* Frameworks */,
+				D10000000000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DiceTown;
+			productName = DiceTown;
+			productReference = A10000000000000000000001 /* DiceTown.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D20000000000000000000002 /* DiceTownTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E20000000000000000000002 /* Build configuration list for PBXNativeTarget "DiceTownTests" */;
+			buildPhases = (
+				D20000000000000000000003 /* Sources */,
+				D20000000000000000000004 /* Frameworks */,
+				D20000000000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F10000000000000000000002 /* PBXTargetDependency */,
+			);
+			name = DiceTownTests;
+			productName = DiceTownTests;
+			productReference = A10000000000000000000017 /* DiceTownTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					D10000000000000000000002 = {
+						CreatedOnToolsVersion = 16.0;
+						DevelopmentTeam = G52H23284U;
+						ProvisioningStyle = Automatic;
+					};
+					D20000000000000000000002 = {
+						CreatedOnToolsVersion = 16.0;
+						DevelopmentTeam = G52H23284U;
+						ProvisioningStyle = Automatic;
+						TestTargetID = D10000000000000000000002;
+					};
+				};
+			};
+			buildConfigurationList = E10000000000000000000001 /* Build configuration list for PBXProject "DiceTown" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = C10000000000000000000001;
+			productRefGroup = C10000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D10000000000000000000002 /* DiceTown */,
+				D20000000000000000000002 /* DiceTownTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D10000000000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000000000000000000014 /* Assets.xcassets in Resources */,
+				B10000000000000000000016 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D20000000000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D10000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000000000000000000002 /* DiceTownApp.swift in Sources */,
+				B10000000000000000000003 /* GameModels.swift in Sources */,
+				B10000000000000000000004 /* BoardDefinition.swift in Sources */,
+				B10000000000000000000005 /* KeychainStore.swift in Sources */,
+				B10000000000000000000006 /* GameEngine.swift in Sources */,
+				B10000000000000000000007 /* LocalStrategyAgent.swift in Sources */,
+				B10000000000000000000008 /* LLMAgentClient.swift in Sources */,
+				B10000000000000000000009 /* AgentOrchestrator.swift in Sources */,
+				B1000000000000000000000A /* SoundEngine.swift in Sources */,
+				B1000000000000000000000B /* HapticsManager.swift in Sources */,
+				B1000000000000000000000C /* CartoonTheme.swift in Sources */,
+				B1000000000000000000000D /* BoardView.swift in Sources */,
+				B1000000000000000000000E /* LobbyView.swift in Sources */,
+				B1000000000000000000000F /* SidePanelViews.swift in Sources */,
+				B10000000000000000000010 /* TradeSheetView.swift in Sources */,
+				B10000000000000000000011 /* AgentSetupAndRulesSheets.swift in Sources */,
+				B10000000000000000000012 /* ContentView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D20000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000000000000000000018 /* DiceTownEngineTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F10000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D10000000000000000000002 /* DiceTown */;
+			targetProxy = F10000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		E10000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		E10000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		E10000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = G52H23284U;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DiceTown/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cindy.DiceTown;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E10000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = G52H23284U;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DiceTown/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cindy.DiceTown;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		E20000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = G52H23284U;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cindy.DiceTownTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiceTown.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiceTown";
+			};
+			name = Debug;
+		};
+		E20000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = G52H23284U;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cindy.DiceTownTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiceTown.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiceTown";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		E10000000000000000000001 /* Build configuration list for PBXProject "DiceTown" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E10000000000000000000003 /* Debug */,
+				E10000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E10000000000000000000002 /* Build configuration list for PBXNativeTarget "DiceTown" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E10000000000000000000005 /* Debug */,
+				E10000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E20000000000000000000002 /* Build configuration list for PBXNativeTarget "DiceTownTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E20000000000000000000005 /* Debug */,
+				E20000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = D10000000000000000000001 /* Project object */;
+}

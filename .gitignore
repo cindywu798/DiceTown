@@ -1,0 +1,11 @@
+.DS_Store
+*.xcuserdata
+*.xcscmblueprint
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.p8
+.env
+__pycache__/
+*.pyc
