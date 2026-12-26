@@ -1,39 +1,21 @@
-# 🎲 DiceTown (骰子大富翁) — Cute Cartoon Tabletop Monopoly & Strategy Cards for iPad & iPhone
+# 🎲 DiceTown (骰子大富翁) — Cute Cartoon Monopoly & Richman 4 Fun HD for iPad & iPhone
 
-**DiceTown** is a native SwiftUI cartoon-illustrated 40-tile Monopoly tabletop game crafted for **iPad (landscape-first)** and **iPhone**, blending authentic classic real-estate rules with a toggleable **Richman-style Strategy Cards (策略道具卡)** mode, **6 adorable multi-persona offline AI tycoons**, **Pass & Play** tabletop sharing, **All-AI Spectator Arena**, and optional **Bring-Your-Own LLM Agents** (Google Gemini, OpenAI, Anthropic Claude, or local Ollama).
+**DiceTown** is a native SwiftUI cartoon-illustrated tabletop board game crafted for **iPad (landscape-first)** and **iPhone**, featuring **two complete playable modes**:
 
-## ✨ Key Features
-
-- **Authentic 40-Tile Storybook Board Engine**:
-  - 8 original pastel color districts (*Caramel Alley, Mint Harbor, Peach Walk, Citrus Town, Berry Quarter, Lemon Heights, Emerald Park, Starlight Crest*), 4 Transit Stations, 2 Utilities, Taxes, Lucky Chance, Town Treasure, Bubble Jail, and Sunny Fountain Jackpot.
-  - Complete ruleset: doubles & 3-doubles jail, buy vs live multi-player Public Auction, strict even-building up to Grand Hotels (32 bank houses / 12 bank hotels), mortgages & 10% unmortgaging, debt liquidation, and bankruptcy transfer.
-- **Toggleable Richman Strategy Cards (策略道具卡模式)**:
-  - **🎯 Remote Dice (遥控骰子)** — Choose exact steps `1–12`!
-  - **🚧 Roadblock (路障卡)** — Place a striped cone ahead to stop the next passerby!
-  - **🛡️ Rent Shield (免租护盾)** — Cancel 100% of your next rent payment (or pop reactively)!
-  - **⚖️ Equalize Cash (均富卡)** — Pool & divide everyone's cash evenly for dramatic comebacks!
-  - **🐌 Stay Put Card (原地停留卡)** — Freeze a rival on their current tile next turn!
-  - **🏷️ Buyout Ticket (闪购特权卡)** — 50% off unowned land or buy out an unbuilt rival tile at 1.25×!
-  - **🧧 Fortune Sprite (财神附身)** — +50% rent collected & $0 tax for 2 turns!
-- **6 Original Cartoon Tycoon Personas & Live Negotiation**:
-  - *Captain Shiba (柴犬船长)*, *Mochi Cat (糯米猫)*, *Lady Bunny (蜜糖兔)*, *Prof. Fox (狐狸教授)*, *Chef Panda (熊猫大厨)*, and *Boss Duck (鸭鸭老板)*.
-  - Free-form property/cash/jail-pass trading with natural-language messages, Accept / Decline / Counter-Offer responses, expandable AI tactical reasoning, and optional per-seat BYO LLM upgrade (keys stored exclusively in iOS Keychain).
-- **Hand-Drawn Cartoon Tabletop Polish**:
-  - Pinch-to-zoom 11×11 square board, animated 3D pip dice, bouncing illustrated avatar pawns, procedural cartoon sound effects (`AVAudioEngine`), tactile haptics, and instant **中文 / English** switching.
-
-## 🏗️ Architecture
-
-- `DiceTown/Models/` — `GameModels.swift`, `BoardDefinition.swift`
-- `DiceTown/Engine/` — `GameEngine.swift`, `KeychainStore.swift`
-- `DiceTown/AI/` — `LocalStrategyAgent.swift`, `LLMAgentClient.swift`, `AgentOrchestrator.swift`
-- `DiceTown/Audio/` — `SoundEngine.swift`, `HapticsManager.swift`
-- `DiceTown/Views/` — `CartoonTheme.swift`, `BoardView.swift`, `LobbyView.swift`, `SidePanelViews.swift`, `TradeSheetView.swift`, `AgentSetupAndRulesSheets.swift`, `ContentView.swift`
-- `DiceTownTests/` — `DiceTownEngineTests.swift`
-- `WebPreview/index.html` — Playable cartoon tabletop HTML5 preview
+1. **✨ Richman 4 Fun HD Mode (欢乐大富翁 4 Fun 模式)**:
+   - **Roaming Town Spirits (神明附身系统)**: 5 adorable original spirits wander the 40-tile town — **🧧 Wealth Spirit (小财神)** (+50% rent collected & $0 paid), **🍀 Blessing Spirit (小福神)** (free upgrades & bonus tickets), **⛰️ Land Spirit (土地公)** (free land claims), **😈 Misfortune Imp (小衰神)** (2× rent paid), and **💨 Broke Imp (小穷神)** (-$80/turn) — plus **🔔 Banish Spirit Card (送神铃铛卡)**.
+   - **Live Town Stock Market (实时小镇股市)**: 6 original cartoon stocks (*SweetCo, CloudRail, BerryPop, SunWind, StarLand, ToyBox*) with live sparkline charts, buy/sell anytime, periodic 5% dividends, and **📈 Red Bull (+10% Limit-Up) / 📉 Black Bear (-10% Limit-Down)** manipulation cards!
+   - **Point Tickets & Wonder Card Shop (点券 + 14 张卡片屋)**: Earn Point Tickets (`点券`) passing START or playing mini-games and shop all 14 cards including **Remote Dice, Turtle Card, Roadblock, Time Bomb (Clinic rest!), Dino Stomp, Free Upgrade, Buyout Ticket, Rent Shield, Equalize Cash, Stay Put, Red/Black Stock Cards, Banish Spirit, and Wealth Spirit**.
+   - **3 Built-in Cartoon Mini-Games + Lobby Playground (内置游乐场)**: Play **🪙 Coin Catching (天降金币雨)**, **🎯 Spirit Pop (欢乐射神明)**, and **🐰 Hiding Rabbit (猜猜萌兔兔)** both on Arcade tiles and anytime from the Lobby Playground!
+   - **Town Bank & Commercial Landmarks**: Separate safe **Bank Deposits** (+10% interest every 5 rounds), free property upgrades without color-set lock, and 3 Lv.5 Commercial Landmarks (**🏬 Mega Shopping Mall**, **🔬 Candy Research Lab**, **🏨 Grand Resort Hotel**).
+   - **Unique Character Cartoon Voices**: Offline `AVSpeechSynthesizer` bilingual voice reactions with custom pitch & cadence for all 6 mascots.
+2. **🎲 Classic Monopoly Mode (经典地产大富翁模式)**:
+   - Authentic 40-tile color-set monopolies, strict even-building up to Grand Hotels, live multi-player Public Auctions, mortgages, free-form trading, and toggleable Strategy Cards.
+3. **Multi-Persona Offline AI + Pass & Play + Optional BYO LLM Agents**:
+   - 6 original hand-drawn cartoon mascots (*Captain Shiba, Mochi Cat, Lady Bunny, Prof. Fox, Chef Panda, Boss Duck*), Pass & Play iPad tabletop sharing, All-AI Spectator Arena, and optional Gemini / OpenAI / Claude / local Ollama bargaining agents (API keys stored exclusively in iOS Keychain).
 
 ## 🚀 Automated CI/CD & TestFlight
 
 GitHub Actions (`.github/workflows/testflight.yml`) runs on `xcode-27`:
-1. Executes `DiceTownTests` on iPad Simulator.
-2. Registers `com.cindy.DiceTown` via App Store Connect API (`scripts/asc_helper.py`).
-3. Builds Release archive, Cloud-Signs via Apple Cloud Signing (`ExportOptions.plist`), and uploads directly to TestFlight once the App record exists in App Store Connect.
+1. Executes all 11 `DiceTownEngineTests` on iPad Simulator.
+2. Archives Release build, Cloud-Signs via Apple Cloud Signing (`ExportOptions.plist`), and uploads directly to TestFlight (`com.cindy.DiceTown`).

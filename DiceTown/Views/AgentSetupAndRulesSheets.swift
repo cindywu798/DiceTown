@@ -114,6 +114,23 @@ public struct RulesGuideSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     guideSection(
+                        title: lang == .zh ? "✨ 欢乐大富翁 4 Fun 模式特色" : "✨ Richman 4 Fun HD Mode Features",
+                        bullets: lang == .zh ? [
+                            "游走神明附身：地图上随机游走 5 位萌神，经过即附身 3–4 回合——🧧小财神（收租+50%且免租免税）、🍀小福神（踩自家地免费升级+起点多送点券）、⛰️土地公（空地/对手空地免费收编）、😈小衰神（租金税费翻倍）、💨小穷神（每回合掉钱）。",
+                            "实时小镇股市：6 支原创萌系股票每轮涨跌，可随时买卖，配合📈股市红卡（连续涨停）与📉股市黑卡（砸盘跌停）轻松套利！",
+                            "点券与卡片屋：经过起点或游玩 3 款内置小游戏（天降金币雨、欢乐射神明、猜猜萌兔兔）赚取点券，在🏪卡片屋自由兑换 14 种策略卡片。",
+                            "自由升级与商业地标：4 Fun 模式无需集齐色组即可升级自有地块，升至 Lv.5 可任选🏬超级购物中心、🔬糖果研究所或🏨星级度假酒店！",
+                            "银行存款与利息：现金与🏦银行存款分离，每 5 轮派发 10% 银行利息与 5% 持股股息，遇大额租金自动垫付。"
+                        ] : [
+                            "Roaming Town Spirits: 5 cute spirits wander the board — 🧧Wealth Spirit (+50% rent & $0 paid), 🍀Blessing Spirit (free upgrades & bonus tickets), ⛰️Land Spirit (free land claims), 😈Misfortune Imp (2× rent paid), and 💨Broke Imp (-$80/turn).",
+                            "Live Stock Market: Trade 6 original DiceTown stocks anytime on your turn, and trigger +10% Limit-Up or -10% Limit-Down waves with Red/Black cards!",
+                            "Point Tickets & Card Shop: Win Point Tickets in 3 playable Arcade mini-games (Coin Catching, Spirit Pop, Hiding Rabbit) and shop all 14 cards at 🏪 Card Shops.",
+                            "Free Upgrades & Commercial Landmarks: Upgrade any owned plot directly to Lv.5 and pick 🏬 Mega Mall, 🔬 Candy Research Lab, or 🏨 Grand Resort Hotel!",
+                            "Bank Deposits & Dividends: Separate safe Bank Deposits earn +10% interest every 5 rounds alongside +5% stock dividends!"
+                        ]
+                    )
+
+                    guideSection(
                         title: lang == .zh ? "🎲 经典 40 格地产大富翁规则" : "🎲 Classic 40-Tile Monopoly Rules",
                         bullets: lang == .zh ? [
                             "绕行 40 格卡通小镇：经过起点领 $200，精准踩中再奖励 $100。",

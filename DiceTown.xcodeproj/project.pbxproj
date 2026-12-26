@@ -17,12 +17,15 @@
 		B10000000000000000000009 /* AgentOrchestrator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* AgentOrchestrator.swift */; };
 		B1000000000000000000000A /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000A /* SoundEngine.swift */; };
 		B1000000000000000000000B /* HapticsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* HapticsManager.swift */; };
+		B10000000000000000000019 /* VoiceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000019 /* VoiceManager.swift */; };
 		B1000000000000000000000C /* CartoonTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000C /* CartoonTheme.swift */; };
 		B1000000000000000000000D /* BoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000D /* BoardView.swift */; };
 		B1000000000000000000000E /* LobbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* LobbyView.swift */; };
 		B1000000000000000000000F /* SidePanelViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000F /* SidePanelViews.swift */; };
 		B10000000000000000000010 /* TradeSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000010 /* TradeSheetView.swift */; };
 		B10000000000000000000011 /* AgentSetupAndRulesSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* AgentSetupAndRulesSheets.swift */; };
+		B1000000000000000000001A /* MiniGamesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001A /* MiniGamesView.swift */; };
+		B1000000000000000000001B /* RichmanHubSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001B /* RichmanHubSheets.swift */; };
 		B10000000000000000000012 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* ContentView.swift */; };
 		B10000000000000000000014 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* Assets.xcassets */; };
 		B10000000000000000000016 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* PrivacyInfo.xcprivacy */; };
@@ -51,12 +54,15 @@
 		A10000000000000000000009 /* AgentOrchestrator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentOrchestrator.swift; sourceTree = "<group>"; };
 		A1000000000000000000000A /* SoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEngine.swift; sourceTree = "<group>"; };
 		A1000000000000000000000B /* HapticsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticsManager.swift; sourceTree = "<group>"; };
+		A10000000000000000000019 /* VoiceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceManager.swift; sourceTree = "<group>"; };
 		A1000000000000000000000C /* CartoonTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartoonTheme.swift; sourceTree = "<group>"; };
 		A1000000000000000000000D /* BoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardView.swift; sourceTree = "<group>"; };
 		A1000000000000000000000E /* LobbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LobbyView.swift; sourceTree = "<group>"; };
 		A1000000000000000000000F /* SidePanelViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidePanelViews.swift; sourceTree = "<group>"; };
 		A10000000000000000000010 /* TradeSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeSheetView.swift; sourceTree = "<group>"; };
 		A10000000000000000000011 /* AgentSetupAndRulesSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSetupAndRulesSheets.swift; sourceTree = "<group>"; };
+		A1000000000000000000001A /* MiniGamesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniGamesView.swift; sourceTree = "<group>"; };
+		A1000000000000000000001B /* RichmanHubSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichmanHubSheets.swift; sourceTree = "<group>"; };
 		A10000000000000000000012 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A10000000000000000000014 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A10000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -150,6 +156,7 @@
 			children = (
 				A1000000000000000000000A /* SoundEngine.swift */,
 				A1000000000000000000000B /* HapticsManager.swift */,
+				A10000000000000000000019 /* VoiceManager.swift */,
 			);
 			path = Audio;
 			sourceTree = "<group>";
@@ -163,6 +170,8 @@
 				A1000000000000000000000F /* SidePanelViews.swift */,
 				A10000000000000000000010 /* TradeSheetView.swift */,
 				A10000000000000000000011 /* AgentSetupAndRulesSheets.swift */,
+				A1000000000000000000001A /* MiniGamesView.swift */,
+				A1000000000000000000001B /* RichmanHubSheets.swift */,
 				A10000000000000000000012 /* ContentView.swift */,
 			);
 			path = Views;
@@ -290,12 +299,15 @@
 				B10000000000000000000009 /* AgentOrchestrator.swift in Sources */,
 				B1000000000000000000000A /* SoundEngine.swift in Sources */,
 				B1000000000000000000000B /* HapticsManager.swift in Sources */,
+				B10000000000000000000019 /* VoiceManager.swift in Sources */,
 				B1000000000000000000000C /* CartoonTheme.swift in Sources */,
 				B1000000000000000000000D /* BoardView.swift in Sources */,
 				B1000000000000000000000E /* LobbyView.swift in Sources */,
 				B1000000000000000000000F /* SidePanelViews.swift in Sources */,
 				B10000000000000000000010 /* TradeSheetView.swift in Sources */,
 				B10000000000000000000011 /* AgentSetupAndRulesSheets.swift in Sources */,
+				B1000000000000000000001A /* MiniGamesView.swift in Sources */,
+				B1000000000000000000001B /* RichmanHubSheets.swift in Sources */,
 				B10000000000000000000012 /* ContentView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -363,7 +375,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = G52H23284U;
 				ENABLE_PREVIEWS = YES;
@@ -374,7 +386,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cindy.DiceTown;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -391,7 +403,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = G52H23284U;
 				ENABLE_PREVIEWS = YES;
@@ -402,7 +414,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cindy.DiceTown;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

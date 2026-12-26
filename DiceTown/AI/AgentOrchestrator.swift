@@ -89,7 +89,9 @@ public final class AgentOrchestrator: ObservableObject {
                         by: pid,
                         remoteTotal: cardPlan.remoteTotal,
                         roadblockTileId: cardPlan.roadblockTileId,
-                        targetPlayerId: cardPlan.targetPlayerId
+                        targetPlayerId: cardPlan.targetPlayerId,
+                        targetTileId: cardPlan.targetTileId,
+                        targetStockId: cardPlan.targetStockId
                     ) {
                         engine.appendPlayerDialogue(playerId: pid, text: cardPlan.tableTalk, reasoning: cardPlan.reasoning)
                         let pauseNs = UInt64(450_000_000 / max(0.5, engine.aiSpeedMultiplier))
@@ -101,6 +103,52 @@ public final class AgentOrchestrator: ObservableObject {
                 if engine.phase == .preRoll && engine.currentPlayerIndex == pid {
                     engine.startAnimatedRoll()
                 }
+            }
+
+        case .cardShop:
+            let pid = engine.currentPlayerIndex
+            guard engine.players.indices.contains(pid), engine.players[pid].isAI else {
+                thinkingPlayerId = nil
+                return
+            }
+            launchAITask(playerId: pid, engine: engine) { [weak engine] in
+                guard let engine, engine.phase == .cardShop, engine.currentPlayerIndex == pid else { return }
+                LocalStrategyAgent.handleCardShopVisit(playerId: pid, in: engine)
+            }
+
+        case .bankCounter:
+            let pid = engine.currentPlayerIndex
+            guard engine.players.indices.contains(pid), engine.players[pid].isAI else {
+                thinkingPlayerId = nil
+                return
+            }
+            launchAITask(playerId: pid, engine: engine) { [weak engine] in
+                guard let engine, engine.phase == .bankCounter, engine.currentPlayerIndex == pid else { return }
+                LocalStrategyAgent.handleBankVisit(playerId: pid, in: engine)
+            }
+
+        case .miniGame:
+            let pid = engine.currentPlayerIndex
+            guard engine.players.indices.contains(pid), engine.players[pid].isAI else {
+                thinkingPlayerId = nil
+                return
+            }
+            launchAITask(playerId: pid, engine: engine, extraDelayMs: 350) { [weak engine] in
+                guard let engine, case .miniGame = engine.phase, engine.currentPlayerIndex == pid else { return }
+                let earned = Int.random(in: 20...55)
+                engine.completeMiniGame(ticketsEarned: earned)
+            }
+
+        case .landmarkChoice(let tileId):
+            let pid = engine.currentPlayerIndex
+            guard engine.players.indices.contains(pid), engine.players[pid].isAI else {
+                thinkingPlayerId = nil
+                return
+            }
+            launchAITask(playerId: pid, engine: engine) { [weak engine] in
+                guard let engine, case .landmarkChoice = engine.phase, engine.currentPlayerIndex == pid else { return }
+                engine.buildHouse(on: tileId, by: pid, preferredLandmark: .shoppingMall)
+                engine.phase = .postRoll
             }
 
         case .landingBuyOrAuction(let tileId):

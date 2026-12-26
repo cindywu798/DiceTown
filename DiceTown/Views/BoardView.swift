@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// Interactive 11x11 square cartoon hand-drawn Monopoly tabletop board with animated pawns,
-/// miniature houses/hotels, roadblock cones, pinch-to-zoom, and embedded Center Town Park controls.
+/// Interactive 11x11 square cartoon hand-drawn Monopoly & Richman 4 Fun HD tabletop board
+/// with roaming spirits, time bombs, roadblocks, landmarks, animated pawns, pinch-to-zoom,
+/// and embedded Center Town Park controls.
 public struct TabletopBoardView: View {
     @EnvironmentObject var engine: GameEngine
     @EnvironmentObject var orchestrator: AgentOrchestrator
 
     let onOpenTrade: () -> Void
+    let onOpenStocks: () -> Void
     let onOpenCardPicker: (StrategyCardInstance) -> Void
 
     @State private var zoomScale: CGFloat = 1.0
@@ -14,8 +16,13 @@ public struct TabletopBoardView: View {
     @State private var panOffset: CGSize = .zero
     @State private var lastPanOffset: CGSize = .zero
 
-    public init(onOpenTrade: @escaping () -> Void, onOpenCardPicker: @escaping (StrategyCardInstance) -> Void) {
+    public init(
+        onOpenTrade: @escaping () -> Void,
+        onOpenStocks: @escaping () -> Void = {},
+        onOpenCardPicker: @escaping (StrategyCardInstance) -> Void
+    ) {
         self.onOpenTrade = onOpenTrade
+        self.onOpenStocks = onOpenStocks
         self.onOpenCardPicker = onOpenCardPicker
     }
 
@@ -32,12 +39,10 @@ public struct TabletopBoardView: View {
                     .gesture(magnificationGesture)
                     .simultaneousGesture(zoomScale > 1.02 ? dragGesture : nil)
 
-                // Floating celebratory toast banner at top of board
                 if let toast = engine.activeToast {
                     VStack {
                         HStack(spacing: 8) {
-                            Text(toast.emoji)
-                                .font(.title3)
+                            Text(toast.emoji).font(.title3)
                             Text(toast.text)
                                 .font(.system(.subheadline, design: .rounded).weight(.heavy))
                                 .foregroundStyle(CartoonPalette.ink)
@@ -54,7 +59,6 @@ public struct TabletopBoardView: View {
                     .allowsHitTesting(false)
                 }
 
-                // Reset Zoom floating button when zoomed in
                 if zoomScale > 1.05 {
                     VStack {
                         Spacer()
@@ -88,9 +92,7 @@ public struct TabletopBoardView: View {
                 zoomScale = next
                 if next <= 1.01 { panOffset = .zero; lastPanOffset = .zero }
             }
-            .onEnded { _ in
-                lastZoomScale = zoomScale
-            }
+            .onEnded { _ in lastZoomScale = zoomScale }
     }
 
     private var dragGesture: some Gesture {
@@ -101,9 +103,7 @@ public struct TabletopBoardView: View {
                 let ny = min(limit, max(-limit, lastPanOffset.height + value.translation.height))
                 panOffset = CGSize(width: nx, height: ny)
             }
-            .onEnded { _ in
-                lastPanOffset = panOffset
-            }
+            .onEnded { _ in lastPanOffset = panOffset }
     }
 
     @ViewBuilder
@@ -113,37 +113,27 @@ public struct TabletopBoardView: View {
         let centerRect = BoardDefinition.centerParkRect(boardSize: innerSide)
 
         ZStack(alignment: .topLeading) {
-            // Outer warm honey-wood storybook frame
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [CartoonPalette.boardTray, CartoonPalette.boardTrayDark],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(CartoonPalette.ink, lineWidth: 3.2)
-                )
+                .fill(LinearGradient(colors: [CartoonPalette.boardTray, CartoonPalette.boardTrayDark], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(CartoonPalette.ink, lineWidth: 3.2))
                 .shadow(color: CartoonPalette.ink.opacity(0.22), radius: 8, y: 6)
 
-            // Inner board coordinate space
             ZStack(alignment: .topLeading) {
-                // Center Park Lawn
                 centerParkView(rect: centerRect)
                     .frame(width: centerRect.width, height: centerRect.height)
                     .position(x: centerRect.midX, y: centerRect.midY)
 
-                // All 40 tiles around the perimeter
                 ForEach(BoardDefinition.tiles) { tile in
                     let rect = BoardDefinition.tileFrame(for: tile.id, boardSize: innerSide)
                     TileCellView(
                         tile: tile,
+                        mode: engine.config.gameMode,
                         side: BoardDefinition.side(for: tile.id),
                         ownership: engine.ownership[tile.id],
                         ownerPersona: engine.ownership[tile.id].map { engine.players[$0.ownerId].persona },
                         hasRoadblock: engine.roadblocks.contains(tile.id),
+                        hasBomb: engine.timeBombs.contains(tile.id),
+                        roamingSpirit: engine.boardSpirits[tile.id],
                         isSelected: engine.selectedTileId == tile.id,
                         isCurrentPlayerHere: !engine.players.isEmpty && engine.currentPlayer.position == tile.id,
                         language: engine.language
@@ -156,20 +146,14 @@ public struct TabletopBoardView: View {
                     }
                 }
 
-                // Animated Character Pawns layered smoothly above tiles
                 pawnsOverlay(innerSide: innerSide)
             }
             .frame(width: innerSide, height: innerSide)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(CartoonPalette.ink, lineWidth: 2.5)
-            )
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CartoonPalette.ink, lineWidth: 2.5))
             .offset(x: inset, y: inset)
         }
     }
-
-    // MARK: - Character Pawns Layer
 
     @ViewBuilder
     private func pawnsOverlay(innerSide: CGFloat) -> some View {
@@ -190,19 +174,19 @@ public struct TabletopBoardView: View {
                         .stroke(CartoonPalette.sunny, lineWidth: 3.5)
                         .frame(width: pawnSize + 7, height: pawnSize + 7)
                 }
-                CartoonAvatarView(
-                    persona: player.persona,
-                    size: pawnSize,
-                    ringColor: Color(hex: player.persona.accentHex)
-                )
-                if player.hasRentShield {
-                    Text("🛡️")
-                        .font(.system(size: pawnSize * 0.42))
-                        .offset(x: pawnSize * 0.36, y: -pawnSize * 0.36)
+                CartoonAvatarView(persona: player.persona, size: pawnSize, ringColor: Color(hex: player.persona.accentHex))
+
+                if let spirit = player.attachedSpirit {
+                    Text(spirit.kind.emoji)
+                        .font(.system(size: pawnSize * 0.46))
+                        .padding(1.5)
+                        .background(Circle().fill(Color.white.opacity(0.95)))
+                        .overlay(Circle().stroke(CartoonPalette.ink, lineWidth: 1))
+                        .offset(x: pawnSize * 0.42, y: -pawnSize * 0.42)
+                } else if player.hasRentShield {
+                    Text("🛡️").font(.system(size: pawnSize * 0.42)).offset(x: pawnSize * 0.36, y: -pawnSize * 0.36)
                 } else if player.fortuneSpriteTurns > 0 {
-                    Text("🧧")
-                        .font(.system(size: pawnSize * 0.42))
-                        .offset(x: pawnSize * 0.36, y: -pawnSize * 0.36)
+                    Text("🧧").font(.system(size: pawnSize * 0.42)).offset(x: pawnSize * 0.36, y: -pawnSize * 0.36)
                 }
             }
             .scaleEffect(isTurn ? 1.12 : 0.96)
@@ -226,32 +210,22 @@ public struct TabletopBoardView: View {
         }
     }
 
-    // MARK: - Center Town Park (Dice + Turn Controls + Auctions + Event Cards)
+    // MARK: - Center Town Park
 
     @ViewBuilder
     private func centerParkView(rect: CGRect) -> some View {
         let compact = rect.width < 290
 
         ZStack {
-            // Sunny pastel park lawn backdrop
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(
-                    RadialGradient(
-                        colors: [CartoonPalette.parkGrassInner, CartoonPalette.parkGrass],
-                        center: .center,
-                        startRadius: 10,
-                        endRadius: rect.width * 0.7
-                    )
-                )
+                .fill(RadialGradient(colors: [CartoonPalette.parkGrassInner, CartoonPalette.parkGrass], center: .center, startRadius: 10, endRadius: rect.width * 0.7))
 
-            // Decorative subtle comic dots & corner badges
-            VStack(spacing: compact ? 6 : 10) {
-                // Header strip: Brand + Round + Jackpot Pot
-                HStack(spacing: 8) {
+            VStack(spacing: compact ? 5 : 9) {
+                HStack(spacing: 6) {
                     HStack(spacing: 4) {
-                        Text("🎲")
-                        Text(engine.language == .zh ? "骰子小镇" : "DiceTown")
-                            .font(.system(size: compact ? 13 : 17, weight: .black, design: .rounded))
+                        Text(engine.config.isRichmanFunHD ? "✨" : "🎲")
+                        Text(engine.language == .zh ? (engine.config.isRichmanFunHD ? "骰子大富翁 4 Fun" : "骰子小镇") : (engine.config.isRichmanFunHD ? "DiceTown 4 Fun" : "DiceTown"))
+                            .font(.system(size: compact ? 12 : 16, weight: .black, design: .rounded))
                             .foregroundStyle(CartoonPalette.ink)
                     }
                     Spacer()
@@ -259,67 +233,79 @@ public struct TabletopBoardView: View {
                         HStack(spacing: 3) {
                             Text("⛲️")
                             Text("$\(engine.freeParkingPot)")
-                                .font(.system(size: compact ? 11 : 13, weight: .black, design: .rounded))
+                                .font(.system(size: compact ? 10 : 12.5, weight: .black, design: .rounded))
                                 .foregroundStyle(Color(hex: "#0F766E"))
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
                         .background(Capsule().fill(Color(hex: "#CCFBF1")))
-                        .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.5))
+                        .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.4))
                     }
                     Text(engine.language == .zh ? "第\(engine.roundNumber)轮" : "R\(engine.roundNumber)")
                         .font(.system(size: compact ? 10 : 12, weight: .heavy, design: .rounded))
                         .foregroundStyle(CartoonPalette.ink)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
                         .background(Capsule().fill(CartoonPalette.sunny.opacity(0.65)))
-                        .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.5))
+                        .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.4))
                 }
                 .padding(.horizontal, compact ? 8 : 14)
                 .padding(.top, compact ? 6 : 10)
 
+                if engine.config.isRichmanFunHD && !compact {
+                    Button {
+                        engine.playEffect(.popTap)
+                        onOpenStocks()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(engine.lastMarketHeadline)
+                                .font(.system(size: 11, weight: .black, design: .rounded))
+                                .foregroundStyle(CartoonPalette.ink)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .black))
+                                .foregroundStyle(CartoonPalette.inkSoft)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(Color.white.opacity(0.88)))
+                        .overlay(Capsule().stroke(CartoonPalette.ink.opacity(0.5), lineWidth: 1.3))
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Spacer(minLength: 2)
 
-                // Dynamic Center Interaction Card based on TurnPhase
                 centerActionCard(compact: compact)
                     .padding(.horizontal, compact ? 8 : 16)
 
                 Spacer(minLength: 2)
 
-                // Glossy 3D Dice Coaster at bottom of center park
                 HStack(spacing: compact ? 10 : 16) {
-                    CartoonDieView(
-                        value: engine.dice.0,
-                        pipColor: CartoonPalette.coral,
-                        size: compact ? 38 : 50,
-                        isRolling: engine.isDiceRolling
-                    )
-                    CartoonDieView(
-                        value: engine.dice.1,
-                        pipColor: CartoonPalette.sky,
-                        size: compact ? 38 : 50,
-                        isRolling: engine.isDiceRolling
-                    )
+                    CartoonDieView(value: engine.dice.0, pipColor: CartoonPalette.coral, size: compact ? 36 : 48, isRolling: engine.isDiceRolling)
+                    CartoonDieView(value: engine.dice.1, pipColor: CartoonPalette.sky, size: compact ? 36 : 48, isRolling: engine.isDiceRolling)
 
                     if let remote = engine.currentPlayer.pendingRemoteRoll {
                         Text("🎯 \(remote)")
-                            .font(.system(size: compact ? 12 : 14, weight: .black, design: .rounded))
+                            .font(.system(size: compact ? 11 : 13, weight: .black, design: .rounded))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
                             .background(Capsule().fill(Color(hex: "#3B82F6")))
                             .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.8))
+                    } else if engine.currentPlayer.turtleTurns > 0 {
+                        Text("🐢 ×\(engine.currentPlayer.turtleTurns)")
+                            .font(.system(size: compact ? 11 : 13, weight: .black, design: .rounded))
+                            .foregroundStyle(CartoonPalette.ink)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(Capsule().fill(Color(hex: "#BBF7D0")))
+                            .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.6))
                     } else if engine.dice.0 == engine.dice.1 && !engine.isDiceRolling && engine.phase != .preRoll {
                         Text(engine.language == .zh ? "✨ 豹子！" : "✨ DOUBLES!")
                             .font(.system(size: compact ? 10 : 12, weight: .black, design: .rounded))
                             .foregroundStyle(CartoonPalette.ink)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Capsule().fill(CartoonPalette.sunny))
                             .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.5))
                     }
                 }
-                .padding(.bottom, compact ? 8 : 14)
+                .padding(.bottom, compact ? 6 : 12)
             }
         }
     }
@@ -331,18 +317,22 @@ public struct TabletopBoardView: View {
 
         switch engine.phase {
         case .preRoll:
-            VStack(spacing: compact ? 6 : 10) {
+            VStack(spacing: compact ? 6 : 9) {
                 HStack(spacing: 8) {
                     CartoonAvatarView(persona: cur.persona, size: compact ? 30 : 38)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(cur.name)
-                            .font(.system(size: compact ? 13 : 16, weight: .black, design: .rounded))
-                            .foregroundStyle(CartoonPalette.ink)
-                        Text(cur.isInJail
-                             ? (lang == .zh ? "正在泡泡小憩所休息 (\(cur.jailTurns)/3)" : "Resting in Bubble Jail (\(cur.jailTurns)/3)")
-                             : (engine.canRollAgain
-                                ? (lang == .zh ? "豹子奖励！再掷一次骰子！" : "Doubles bonus! Roll again!")
-                                : (lang == .zh ? "轮到你啦，准备掷骰出发！" : "Your turn! Ready to roll!")))
+                        HStack(spacing: 5) {
+                            Text(cur.name)
+                                .font(.system(size: compact ? 13 : 16, weight: .black, design: .rounded))
+                                .foregroundStyle(CartoonPalette.ink)
+                            if let sp = cur.attachedSpirit {
+                                Text("\(sp.kind.emoji)\(sp.remainingTurns)")
+                                    .font(.system(size: 10, weight: .black, design: .rounded))
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(Capsule().fill(Color(hex: sp.kind.accentHex).opacity(0.22)))
+                            }
+                        }
+                        Text(preRollSubtitle(cur: cur, lang: lang))
                             .font(.system(size: compact ? 10 : 12, weight: .bold, design: .rounded))
                             .foregroundStyle(CartoonPalette.inkSoft)
                     }
@@ -356,34 +346,42 @@ public struct TabletopBoardView: View {
                             .font(.system(size: compact ? 11 : 13, weight: .heavy, design: .rounded))
                             .foregroundStyle(CartoonPalette.inkSoft)
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 4)
                 } else {
                     HStack(spacing: 8) {
                         Button {
                             engine.startAnimatedRoll()
                         } label: {
                             Label(
-                                cur.pendingRemoteRoll != nil
-                                    ? (lang == .zh ? "遥控出发 (\(cur.pendingRemoteRoll!))" : "Go Exact \(cur.pendingRemoteRoll!)")
-                                    : (lang == .zh ? "掷骰子" : "Roll Dice"),
-                                systemImage: "dice.fill"
+                                cur.clinicTurns > 0
+                                    ? (lang == .zh ? "诊所休养中" : "Rest at Clinic")
+                                    : (cur.pendingRemoteRoll != nil
+                                        ? (lang == .zh ? "遥控出发 (\(cur.pendingRemoteRoll!))" : "Go Exact \(cur.pendingRemoteRoll!)")
+                                        : (cur.turtleTurns > 0
+                                            ? (lang == .zh ? "乌龟走 1 步" : "Turtle 1 Step")
+                                            : (lang == .zh ? "掷骰子" : "Roll Dice"))),
+                                systemImage: cur.clinicTurns > 0 ? "cross.case.fill" : "dice.fill"
                             )
-                            .font(.system(size: compact ? 12 : 15, weight: .black, design: .rounded))
+                            .font(.system(size: compact ? 12 : 14.5, weight: .black, design: .rounded))
                         }
                         .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.coral))
 
                         if cur.isInJail {
                             if cur.jailFreeCards > 0 {
-                                Button(lang == .zh ? "用通行证" : "Free Pass") {
-                                    engine.useJailFreeCard()
-                                }
-                                .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint))
+                                Button(lang == .zh ? "用通行证" : "Free Pass") { engine.useJailFreeCard() }
+                                    .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint))
                             } else if cur.cash >= 50 {
-                                Button(lang == .zh ? "缴 $50 出屋" : "Pay $50") {
-                                    engine.payJailFine()
-                                }
-                                .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky))
+                                Button(lang == .zh ? "缴 $50" : "Pay $50") { engine.payJailFine() }
+                                    .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky))
                             }
+                        } else if engine.config.isRichmanFunHD {
+                            Button {
+                                onOpenStocks()
+                            } label: {
+                                Label(lang == .zh ? "股市" : "Stocks", systemImage: "chart.line.uptrend.xyaxis")
+                                    .font(.system(size: compact ? 11 : 13, weight: .black, design: .rounded))
+                            }
+                            .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky))
                         } else {
                             Button {
                                 onOpenTrade()
@@ -408,9 +406,38 @@ public struct TabletopBoardView: View {
                     .font(.system(size: compact ? 12 : 14, weight: .black, design: .rounded))
                     .foregroundStyle(CartoonPalette.ink)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 14).padding(.vertical, 10)
             .cartoonCard(fill: Color(hex: "#FFFDF2"), cornerRadius: 16, strokeWidth: 2, shadowOffset: 3)
+
+        case .cardShop:
+            HStack(spacing: 8) {
+                Text("🏪").font(.title2)
+                Text(lang == .zh ? "\(cur.name) 正在奇妙卡片屋选购道具…" : "\(cur.name) browsing Wonder Card Shop…")
+                    .font(.system(size: compact ? 12 : 14, weight: .black, design: .rounded))
+                    .foregroundStyle(CartoonPalette.ink)
+            }
+            .padding(12)
+            .cartoonCard(fill: Color(hex: "#FFF7DB"), cornerRadius: 16, strokeWidth: 2, shadowOffset: 3)
+
+        case .bankCounter:
+            HStack(spacing: 8) {
+                Text("🏦").font(.title2)
+                Text(lang == .zh ? "\(cur.name) 正在糖果小镇银行存取款…" : "\(cur.name) at Candy Town Bank…")
+                    .font(.system(size: compact ? 12 : 14, weight: .black, design: .rounded))
+                    .foregroundStyle(CartoonPalette.ink)
+            }
+            .padding(12)
+            .cartoonCard(fill: Color(hex: "#EFF6FF"), cornerRadius: 16, strokeWidth: 2, shadowOffset: 3)
+
+        case .miniGame(let game):
+            HStack(spacing: 8) {
+                Text(game.emoji).font(.title2)
+                Text(lang == .zh ? "\(cur.name) 正在玩【\(game.title.zh)】赢点券！" : "\(cur.name) playing \(game.title.en)!")
+                    .font(.system(size: compact ? 12 : 14, weight: .black, design: .rounded))
+                    .foregroundStyle(CartoonPalette.ink)
+            }
+            .padding(12)
+            .cartoonCard(fill: Color(hex: "#FEF3C7"), cornerRadius: 16, strokeWidth: 2, shadowOffset: 3)
 
         case .landingBuyOrAuction(let tileId):
             let tile = BoardDefinition.tile(tileId)
@@ -438,20 +465,12 @@ public struct TabletopBoardView: View {
                         .foregroundStyle(CartoonPalette.inkSoft)
                 } else {
                     HStack(spacing: 8) {
-                        Button {
-                            engine.buyCurrentProperty()
-                        } label: {
-                            Text(lang == .zh ? "购入 $\(cost)" : "Buy $\(cost)")
-                        }
-                        .buttonStyle(CartoonButtonStyle(fill: canAfford ? CartoonPalette.mint : .gray))
-                        .disabled(!canAfford)
+                        Button(lang == .zh ? "购入 $\(cost)" : "Buy $\(cost)") { engine.buyCurrentProperty() }
+                            .buttonStyle(CartoonButtonStyle(fill: canAfford ? CartoonPalette.mint : .gray))
+                            .disabled(!canAfford)
 
-                        Button {
-                            engine.startAuctionForCurrentProperty()
-                        } label: {
-                            Text(lang == .zh ? "公开拍卖" : "Auction")
-                        }
-                        .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sunny, textColor: CartoonPalette.ink))
+                        Button(lang == .zh ? "公开拍卖" : "Auction") { engine.startAuctionForCurrentProperty() }
+                            .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sunny, textColor: CartoonPalette.ink))
                     }
                 }
             }
@@ -476,19 +495,13 @@ public struct TabletopBoardView: View {
                     .foregroundStyle(CartoonPalette.inkSoft)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-
                 if !cur.isAI {
-                    Button(lang == .zh ? "太棒了，继续！" : "Got it!") {
-                        engine.confirmEventCard()
-                    }
-                    .buttonStyle(CartoonButtonStyle(fill: card.deck == .chance ? CartoonPalette.coral : CartoonPalette.sky))
+                    Button(lang == .zh ? "太棒了，继续！" : "Got it!") { engine.confirmEventCard() }
+                        .buttonStyle(CartoonButtonStyle(fill: card.deck == .chance ? CartoonPalette.coral : CartoonPalette.sky))
                 }
             }
             .padding(compact ? 8 : 12)
-            .cartoonCard(
-                fill: card.deck == .chance ? Color(hex: "#FFF5F2") : Color(hex: "#F0FAFF"),
-                cornerRadius: 16, strokeWidth: 2.2, shadowOffset: 3
-            )
+            .cartoonCard(fill: card.deck == .chance ? Color(hex: "#FFF5F2") : Color(hex: "#F0FAFF"), cornerRadius: 16, strokeWidth: 2.2, shadowOffset: 3)
 
         case .debtResolution(let debt):
             debtCenterCard(debt: debt, compact: compact)
@@ -501,10 +514,12 @@ public struct TabletopBoardView: View {
                 HStack(spacing: 8) {
                     CartoonAvatarView(persona: cur.persona, size: compact ? 28 : 34)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(lang == .zh ? "\(cur.name) 的建设时间" : "\(cur.name)'s Manage Phase")
+                        Text(lang == .zh ? "\(cur.name) 的经营时间" : "\(cur.name)'s Manage Phase")
                             .font(.system(size: compact ? 12 : 14, weight: .black, design: .rounded))
                             .foregroundStyle(CartoonPalette.ink)
-                        Text(lang == .zh ? "点击棋盘地块可建房/抵押，或发起交易" : "Tap any tile to build/mortgage, or trade")
+                        Text(lang == .zh
+                             ? (engine.config.isRichmanFunHD ? "点地块随时升级地标，或操作股市/交易" : "点击棋盘地块可建房/抵押，或发起交易")
+                             : (engine.config.isRichmanFunHD ? "Tap tiles to upgrade landmarks, trade, or invest" : "Tap any tile to build/mortgage, or trade"))
                             .font(.system(size: compact ? 10 : 11, weight: .bold, design: .rounded))
                             .foregroundStyle(CartoonPalette.inkSoft)
                     }
@@ -512,10 +527,18 @@ public struct TabletopBoardView: View {
                 }
                 if !cur.isAI {
                     HStack(spacing: 8) {
+                        if engine.config.isRichmanFunHD {
+                            Button {
+                                onOpenStocks()
+                            } label: {
+                                Label(lang == .zh ? "股市" : "Stocks", systemImage: "chart.line.uptrend.xyaxis")
+                            }
+                            .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky))
+                        }
                         Button {
                             onOpenTrade()
                         } label: {
-                            Label(lang == .zh ? "发起交易" : "Trade", systemImage: "arrow.left.arrow.right")
+                            Label(lang == .zh ? "交易" : "Trade", systemImage: "arrow.left.arrow.right")
                         }
                         .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint))
 
@@ -536,6 +559,19 @@ public struct TabletopBoardView: View {
         }
     }
 
+    private func preRollSubtitle(cur: PlayerState, lang: AppLanguage) -> String {
+        if cur.clinicTurns > 0 {
+            return lang == .zh ? "🏥 炸弹眩晕，小镇诊所休养中（剩 \(cur.clinicTurns) 回合）" : "🏥 Resting at Town Clinic (\(cur.clinicTurns) turns left)"
+        }
+        if cur.isInJail {
+            return lang == .zh ? "🫧 泡泡小憩所休息 (\(cur.jailTurns)/3)" : "🫧 Bubble Jail (\(cur.jailTurns)/3)"
+        }
+        if engine.canRollAgain {
+            return lang == .zh ? "✨ 豹子奖励！再掷一次骰子！" : "✨ Doubles bonus! Roll again!"
+        }
+        return lang == .zh ? "轮到你啦，准备掷骰出发！" : "Your turn! Ready to roll!"
+    }
+
     @ViewBuilder
     private func auctionCenterCard(auc: AuctionState, compact: Bool) -> some View {
         let lang = engine.language
@@ -548,46 +584,31 @@ public struct TabletopBoardView: View {
             Text("🔨 \(lang == .zh ? "公开拍卖" : "AUCTION"): \(tile.emoji) \(tile.name.text(lang))")
                 .font(.system(size: compact ? 12 : 15, weight: .black, design: .rounded))
                 .foregroundStyle(CartoonPalette.ink)
-
             HStack(spacing: 10) {
                 Text(lang == .zh ? "当前最高：$\(auc.currentBid)" : "High Bid: $\(auc.currentBid)")
                     .font(.system(size: compact ? 12 : 14, weight: .black, design: .rounded))
                     .foregroundStyle(CartoonPalette.coral)
                 if let leader {
-                    Text("(\(leader.name))")
-                        .font(.system(size: compact ? 10 : 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(CartoonPalette.inkSoft)
+                    Text("(\(leader.name))").font(.system(size: compact ? 10 : 12, weight: .bold, design: .rounded)).foregroundStyle(CartoonPalette.inkSoft)
                 }
             }
-
             if let bidder {
                 if bidder.isAI {
                     Text(lang == .zh ? "\(bidder.name) 正在考虑出价…" : "\(bidder.name) considering a bid…")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(CartoonPalette.inkSoft)
+                        .font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(CartoonPalette.inkSoft)
                 } else {
                     Text(lang == .zh ? "轮到 \(bidder.name) 举牌（现金 $\(bidder.cash)）" : "\(bidder.name)'s bid (Cash $\(bidder.cash))")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundStyle(CartoonPalette.ink)
-
+                        .font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(CartoonPalette.ink)
                     HStack(spacing: 6) {
-                        Button("+10 ($\(minNext))") {
-                            engine.placeAuctionBid(amount: minNext, by: bidder.id)
-                        }
-                        .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint, cornerRadius: 10))
-                        .disabled(bidder.cash < minNext)
-
+                        Button("+10 ($\(minNext))") { engine.placeAuctionBid(amount: minNext, by: bidder.id) }
+                            .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint, cornerRadius: 10))
+                            .disabled(bidder.cash < minNext)
                         let plus50 = max(minNext, auc.currentBid + 50)
-                        Button("+50 ($\(plus50))") {
-                            engine.placeAuctionBid(amount: plus50, by: bidder.id)
-                        }
-                        .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky, cornerRadius: 10))
-                        .disabled(bidder.cash < plus50)
-
-                        Button(lang == .zh ? "放弃" : "Pass") {
-                            engine.passAuction(by: bidder.id)
-                        }
-                        .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.coral, cornerRadius: 10))
+                        Button("+50 ($\(plus50))") { engine.placeAuctionBid(amount: plus50, by: bidder.id) }
+                            .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky, cornerRadius: 10))
+                            .disabled(bidder.cash < plus50)
+                        Button(lang == .zh ? "放弃" : "Pass") { engine.passAuction(by: bidder.id) }
+                            .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.coral, cornerRadius: 10))
                     }
                 }
             }
@@ -606,32 +627,24 @@ public struct TabletopBoardView: View {
             Text("⚠️ \(debt.reason.text(lang))")
                 .font(.system(size: compact ? 12 : 15, weight: .black, design: .rounded))
                 .foregroundStyle(CartoonPalette.coral)
-
             Text(lang == .zh
-                 ? "\(debtor.name) 需支付 $\(debt.amount)（当前现金 $\(debtor.cash)），点击棋盘地块可拆房或抵押筹款"
-                 : "\(debtor.name) owes $\(debt.amount) (cash $\(debtor.cash)). Tap tiles to sell houses or mortgage!")
+                 ? "\(debtor.name) 需支付 $\(debt.amount)（当前现金 $\(debtor.cash)），可卖股/拆房/抵押筹款"
+                 : "\(debtor.name) owes $\(debt.amount) (cash $\(debtor.cash)). Sell stocks, houses, or mortgage!")
                 .font(.system(size: compact ? 10 : 12, weight: .bold, design: .rounded))
                 .foregroundStyle(CartoonPalette.inkSoft)
                 .multilineTextAlignment(.center)
-
             if !debtor.isAI {
                 HStack(spacing: 8) {
                     if let shield = shieldCard {
-                        Button(lang == .zh ? "🛡️ 免租护盾" : "🛡️ Use Shield") {
-                            engine.playStrategyCard(cardId: shield.id, by: debtor.id)
-                        }
-                        .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint))
+                        Button(lang == .zh ? "🛡️ 免租护盾" : "🛡️ Use Shield") { engine.playStrategyCard(cardId: shield.id, by: debtor.id) }
+                            .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint))
                     }
                     if debtor.cash >= debt.amount {
-                        Button(lang == .zh ? "支付 $\(debt.amount)" : "Pay $\(debt.amount)") {
-                            engine.settlePendingDebtIfPossible()
-                        }
-                        .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky))
+                        Button(lang == .zh ? "支付 $\(debt.amount)" : "Pay $\(debt.amount)") { engine.settlePendingDebtIfPossible() }
+                            .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky))
                     } else {
-                        Button(lang == .zh ? "宣布破产" : "Bankrupt") {
-                            engine.declareBankruptcy()
-                        }
-                        .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.coral))
+                        Button(lang == .zh ? "宣布破产" : "Bankrupt") { engine.declareBankruptcy() }
+                            .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.coral))
                     }
                 }
             }
@@ -645,34 +658,22 @@ public struct TabletopBoardView: View {
         let lang = engine.language
         let fromP = engine.players[proposal.fromPlayerId]
         let toP = engine.players[proposal.toPlayerId]
-
         VStack(spacing: 6) {
             Text("🤝 \(fromP.name) → \(toP.name)")
-                .font(.system(size: compact ? 12 : 14, weight: .black, design: .rounded))
-                .foregroundStyle(CartoonPalette.ink)
+                .font(.system(size: compact ? 12 : 14, weight: .black, design: .rounded)).foregroundStyle(CartoonPalette.ink)
             if !proposal.message.isEmpty {
-                Text("“\(proposal.message)”")
-                    .font(.system(size: compact ? 10 : 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(CartoonPalette.inkSoft)
-                    .multilineTextAlignment(.center)
+                Text("“\(proposal.message)”").font(.system(size: compact ? 10 : 12, weight: .bold, design: .rounded)).foregroundStyle(CartoonPalette.inkSoft).multilineTextAlignment(.center)
             }
-            Text(engine.describeTradeSummary(proposal))
-                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .foregroundStyle(CartoonPalette.ink)
-                .multilineTextAlignment(.center)
-
+            Text(engine.describeTradeSummary(proposal)).font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(CartoonPalette.ink).multilineTextAlignment(.center)
             HStack(spacing: 8) {
                 Button(lang == .zh ? "同意成交" : "Accept") {
                     engine.executeTrade(proposal)
                     engine.phase = .postRoll
-                }
-                .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint))
-
+                }.buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint))
                 Button(lang == .zh ? "拒绝" : "Decline") {
                     engine.appendPlayerDialogue(playerId: toP.id, text: lang == .zh ? "这次先不换啦！" : "Pass on this deal!")
                     engine.phase = .postRoll
-                }
-                .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.coral))
+                }.buttonStyle(CartoonButtonStyle(fill: CartoonPalette.coral))
             }
         }
         .padding(compact ? 8 : 12)
@@ -684,18 +685,20 @@ public struct TabletopBoardView: View {
 
 private struct TileCellView: View {
     let tile: BoardTile
+    let mode: GameMode
     let side: BoardDefinition.BoardSide
     let ownership: PropertyOwnership?
     let ownerPersona: AIPersona?
     let hasRoadblock: Bool
+    let hasBomb: Bool
+    let roamingSpirit: TownSpiritKind?
     let isSelected: Bool
     let isCurrentPlayerHere: Bool
     let language: AppLanguage
 
     var body: some View {
         ZStack {
-            Rectangle()
-                .fill(tileBackgroundColor)
+            Rectangle().fill(tileBackgroundColor)
 
             if side == .corner {
                 cornerContent
@@ -703,39 +706,62 @@ private struct TileCellView: View {
                 edgeContent
             }
 
+            // Roaming Town Spirit badge
+            if let spirit = roamingSpirit {
+                Text(spirit.emoji)
+                    .font(.system(size: 15))
+                    .padding(2)
+                    .background(Circle().fill(Color(hex: spirit.accentHex).opacity(0.28)))
+                    .background(Circle().fill(Color.white.opacity(0.92)))
+                    .overlay(Circle().stroke(Color(hex: spirit.accentHex), lineWidth: 1.8))
+                    .shadow(radius: 2)
+            }
+
+            // Time Bomb badge
+            if hasBomb {
+                Text("💣")
+                    .font(.system(size: 15))
+                    .padding(2)
+                    .background(Circle().fill(Color(hex: "#FEE2E2")))
+                    .overlay(Circle().stroke(CartoonPalette.coral, lineWidth: 1.8))
+                    .shadow(radius: 1.5)
+            }
+
             // Roadblock cartoon cone overlay
             if hasRoadblock {
                 Text("🚧")
-                    .font(.system(size: 16))
+                    .font(.system(size: 15))
                     .padding(2)
                     .background(Circle().fill(Color.white.opacity(0.92)))
                     .overlay(Circle().stroke(CartoonPalette.ink, lineWidth: 1.5))
                     .shadow(radius: 1.5)
             }
 
-            // Mortgaged stamp
             if ownership?.isMortgaged == true {
                 Text(language == .zh ? "抵" : "M")
                     .font(.system(size: 9, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
                     .background(Capsule().fill(Color.gray.opacity(0.88)))
                     .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1))
             }
         }
         .overlay(
-            Rectangle()
-                .stroke(
-                    isSelected ? CartoonPalette.coral : (isCurrentPlayerHere ? CartoonPalette.sunny : CartoonPalette.ink),
-                    lineWidth: isSelected ? 3.2 : (isCurrentPlayerHere ? 2.5 : 1.3)
-                )
+            Rectangle().stroke(
+                isSelected ? CartoonPalette.coral : (isCurrentPlayerHere ? CartoonPalette.sunny : CartoonPalette.ink),
+                lineWidth: isSelected ? 3.2 : (isCurrentPlayerHere ? 2.5 : 1.3)
+            )
         )
     }
 
     private var tileBackgroundColor: Color {
-        if ownership?.isMortgaged == true {
-            return Color(hex: "#EDE8DF")
+        if ownership?.isMortgaged == true { return Color(hex: "#EDE8DF") }
+        if mode == .richmanFunHD, let ov = BoardDefinition.richmanOverlay(for: tile.id) {
+            switch ov {
+            case .cardShop:       return Color(hex: "#FFF3D6")
+            case .arcadeMiniGame: return Color(hex: "#FCE7F3")
+            case .townBank:       return Color(hex: "#DBEAFE")
+            }
         }
         switch tile.kind {
         case .go:          return Color(hex: "#FFF3C4")
@@ -751,13 +777,12 @@ private struct TileCellView: View {
 
     private var cornerContent: some View {
         VStack(spacing: 1) {
-            Text(tile.emoji)
+            Text(BoardDefinition.displayEmoji(for: tile, mode: mode))
                 .font(.system(size: 20))
-            Text(tile.shortName.text(language))
+            Text(BoardDefinition.displayShortName(for: tile, mode: mode, lang: language))
                 .font(.system(size: 9.5, weight: .black, design: .rounded))
                 .foregroundStyle(CartoonPalette.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
+                .lineLimit(1).minimumScaleFactor(0.65)
             if tile.kind == .go {
                 Text("+$200")
                     .font(.system(size: 8.5, weight: .heavy, design: .rounded))
@@ -770,68 +795,45 @@ private struct TileCellView: View {
     @ViewBuilder
     private var edgeContent: some View {
         let isHorizontalEdge = (side == .top || side == .bottom)
+        let dispEmoji = ownership?.landmark?.emoji ?? BoardDefinition.displayEmoji(for: tile, mode: mode)
+        let dispName = BoardDefinition.displayShortName(for: tile, mode: mode, lang: language)
+
         if isHorizontalEdge {
             VStack(spacing: 0) {
-                if side == .bottom {
-                    colorBand(horizontal: true)
-                }
+                if side == .bottom { colorBand(horizontal: true) }
                 Spacer(minLength: 1)
-                Text(tile.emoji)
-                    .font(.system(size: 13))
-                Text(tile.shortName.text(language))
+                Text(dispEmoji).font(.system(size: 13))
+                Text(dispName)
                     .font(.system(size: 8.5, weight: .heavy, design: .rounded))
                     .foregroundStyle(CartoonPalette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
-                    .padding(.horizontal, 1.5)
+                    .lineLimit(1).minimumScaleFactor(0.55).padding(.horizontal, 1.5)
                 if tile.price > 0 {
-                    Text("$\(tile.price)")
-                        .font(.system(size: 8, weight: .bold, design: .rounded))
-                        .foregroundStyle(CartoonPalette.inkSoft)
+                    Text("$\(tile.price)").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(CartoonPalette.inkSoft)
                 } else if tile.taxAmount > 0 {
-                    Text("-$\(tile.taxAmount)")
-                        .font(.system(size: 8, weight: .bold, design: .rounded))
-                        .foregroundStyle(CartoonPalette.coral)
+                    Text("-$\(tile.taxAmount)").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(CartoonPalette.coral)
                 }
-                if let ownerPersona {
-                    ownerStrip(persona: ownerPersona, horizontal: true)
-                }
+                if let ownerPersona { ownerStrip(persona: ownerPersona, horizontal: true) }
                 Spacer(minLength: 1)
-                if side == .top {
-                    colorBand(horizontal: true)
-                }
+                if side == .top { colorBand(horizontal: true) }
             }
         } else {
             HStack(spacing: 0) {
-                if side == .right {
-                    colorBand(horizontal: false)
-                }
+                if side == .right { colorBand(horizontal: false) }
                 VStack(spacing: 0.5) {
-                    Text(tile.emoji)
-                        .font(.system(size: 12))
-                    Text(tile.shortName.text(language))
+                    Text(dispEmoji).font(.system(size: 12))
+                    Text(dispName)
                         .font(.system(size: 8.5, weight: .heavy, design: .rounded))
                         .foregroundStyle(CartoonPalette.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.55)
+                        .lineLimit(1).minimumScaleFactor(0.55)
                     if tile.price > 0 {
-                        Text("$\(tile.price)")
-                            .font(.system(size: 8, weight: .bold, design: .rounded))
-                            .foregroundStyle(CartoonPalette.inkSoft)
+                        Text("$\(tile.price)").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(CartoonPalette.inkSoft)
                     } else if tile.taxAmount > 0 {
-                        Text("-$\(tile.taxAmount)")
-                            .font(.system(size: 8, weight: .bold, design: .rounded))
-                            .foregroundStyle(CartoonPalette.coral)
+                        Text("-$\(tile.taxAmount)").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(CartoonPalette.coral)
                     }
-                    if let ownerPersona {
-                        ownerStrip(persona: ownerPersona, horizontal: true)
-                    }
+                    if let ownerPersona { ownerStrip(persona: ownerPersona, horizontal: true) }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 1.5)
-                if side == .left {
-                    colorBand(horizontal: false)
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.horizontal, 1.5)
+                if side == .left { colorBand(horizontal: false) }
             }
         }
     }
@@ -840,8 +842,7 @@ private struct TileCellView: View {
     private func colorBand(horizontal: Bool) -> some View {
         if let group = tile.colorGroup {
             ZStack {
-                Rectangle()
-                    .fill(Color(hex: group.hexColor))
+                Rectangle().fill(Color(hex: group.hexColor))
                 if let houses = ownership?.houses, houses > 0 {
                     BuildingStripView(houses: houses, compact: true)
                         .rotationEffect(.degrees(horizontal ? 0 : -90))

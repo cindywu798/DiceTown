@@ -4,17 +4,35 @@ import XCTest
 @MainActor
 final class DiceTownEngineTests: XCTestCase {
 
-    private func makeTestEngine(strategyCards: Bool = true) -> GameEngine {
+    private func makeClassicEngine(strategyCards: Bool = true) -> GameEngine {
         let engine = GameEngine()
         engine.soundEnabled = false
+        engine.voiceEnabled = false
         engine.hapticsEnabled = false
         var cfg = GameConfig()
+        cfg.gameMode = .classicMonopoly
         cfg.strategyCardsEnabled = strategyCards
         cfg.fastPassAndPlayBanner = false
         let seats = GameEngine.defaultSeats(for: .soloVs3AI, language: .en)
         engine.startMatch(seats: seats, config: cfg)
         return engine
     }
+
+    private func makeRichmanEngine() -> GameEngine {
+        let engine = GameEngine()
+        engine.soundEnabled = false
+        engine.voiceEnabled = false
+        engine.hapticsEnabled = false
+        var cfg = GameConfig()
+        cfg.gameMode = .richmanFunHD
+        cfg.fastPassAndPlayBanner = false
+        let seats = GameEngine.defaultSeats(for: .soloVs3AI, language: .en)
+        engine.startMatch(seats: seats, config: cfg)
+        engine.boardSpirits = [:] // clear random spawns for deterministic unit tests
+        return engine
+    }
+
+    // MARK: - Classic Monopoly Tests
 
     func testBoardIntegrityAndGeometry() {
         XCTAssertEqual(BoardDefinition.tiles.count, 40)
@@ -29,22 +47,20 @@ final class DiceTownEngineTests: XCTestCase {
         }
         XCTAssertEqual(BoardDefinition.transitTileIds.count, 4)
         XCTAssertEqual(BoardDefinition.utilityTileIds.count, 2)
+        XCTAssertEqual(BoardDefinition.initialStocks().count, 6)
     }
 
     func testMonopolyRentDoublingAndEvenBuilding() {
-        let engine = makeTestEngine(strategyCards: false)
-        // Assign Caramel Alley (tiles 1 and 3) to player 0
+        let engine = makeClassicEngine(strategyCards: false)
         engine.ownership[1] = PropertyOwnership(ownerId: 0)
         XCTAssertEqual(engine.calculateRent(for: 1, diceTotal: 6), 2)
         XCTAssertFalse(engine.canBuildHouse(on: 1, by: 0))
 
         engine.ownership[3] = PropertyOwnership(ownerId: 0)
         XCTAssertTrue(engine.ownsFullColorSet(.brown, playerId: 0))
-        // Unimproved monopoly doubles base rent
         XCTAssertEqual(engine.calculateRent(for: 1, diceTotal: 6), 4)
         XCTAssertTrue(engine.canBuildHouse(on: 1, by: 0))
 
-        // Even-building rule: build 1 on tile 1 -> cannot build 2nd on tile 1 until tile 3 has 1
         XCTAssertTrue(engine.buildHouse(on: 1, by: 0))
         XCTAssertFalse(engine.canBuildHouse(on: 1, by: 0))
         XCTAssertTrue(engine.canBuildHouse(on: 3, by: 0))
@@ -52,7 +68,6 @@ final class DiceTownEngineTests: XCTestCase {
         XCTAssertTrue(engine.canBuildHouse(on: 1, by: 0))
         XCTAssertEqual(engine.calculateRent(for: 1, diceTotal: 6), 10)
 
-        // Even-selling rule: cannot mortgage while houses exist
         XCTAssertFalse(engine.canMortgage(tileId: 1, by: 0))
         XCTAssertTrue(engine.sellHouse(on: 1, by: 0))
         XCTAssertTrue(engine.sellHouse(on: 3, by: 0))
@@ -62,9 +77,7 @@ final class DiceTownEngineTests: XCTestCase {
     }
 
     func testLiveAuctionAwardsHighestBidder() {
-        let engine = makeTestEngine(strategyCards: false)
-        // Move player 0 onto Cookie Lane (tile 1)
-        engine.rollAndMoveInstant(forcedDice: (1, 0))
+        let engine = makeClassicEngine(strategyCards: false)
         engine.players[0].position = 1
         engine.phase = .landingBuyOrAuction(tileId: 1)
 
@@ -81,7 +94,7 @@ final class DiceTownEngineTests: XCTestCase {
     }
 
     func testThreeConsecutiveDoublesSendsToJail() {
-        let engine = makeTestEngine(strategyCards: false)
+        let engine = makeClassicEngine(strategyCards: false)
         engine.rollAndMoveInstant(forcedDice: (1, 1))
         if case .eventCardReveal = engine.phase { engine.confirmEventCard() }
         XCTAssertTrue(engine.canRollAgain)
@@ -97,27 +110,23 @@ final class DiceTownEngineTests: XCTestCase {
     }
 
     func testStrategyCardsRemoteDiceRoadblockAndRentShield() {
-        let engine = makeTestEngine(strategyCards: true)
-
-        // 1. Remote Dice lands on exact tile 6
+        let engine = makeClassicEngine(strategyCards: true)
         let remote = StrategyCardInstance(kind: .remoteDice)
         engine.players[0].strategyCards = [remote]
         XCTAssertTrue(engine.playStrategyCard(cardId: remote.id, by: 0, remoteTotal: 6))
         engine.rollAndMoveInstant()
         XCTAssertEqual(engine.players[0].position, 6)
 
-        // 2. Roadblock intercepts movement early
         engine.usedStrategyCardThisTurn = false
         engine.phase = .preRoll
         let rb = StrategyCardInstance(kind: .roadblock)
         engine.players[0].strategyCards = [rb]
         XCTAssertTrue(engine.playStrategyCard(cardId: rb.id, by: 0, roadblockTileId: 9))
         XCTAssertTrue(engine.roadblocks.contains(9))
-        engine.rollAndMoveInstant(forcedDice: (4, 3)) // would reach 13, stopped at 9!
+        engine.rollAndMoveInstant(forcedDice: (4, 3))
         XCTAssertEqual(engine.players[0].position, 9)
         XCTAssertFalse(engine.roadblocks.contains(9))
 
-        // 3. Rent Shield cancels rival hotel rent completely
         engine.ownership[14] = PropertyOwnership(ownerId: 1, houses: 5, isMortgaged: false)
         engine.usedStrategyCardThisTurn = false
         engine.phase = .preRoll
@@ -125,14 +134,14 @@ final class DiceTownEngineTests: XCTestCase {
         engine.players[0].strategyCards = [shield]
         let cashBefore = engine.players[0].cash
         XCTAssertTrue(engine.playStrategyCard(cardId: shield.id, by: 0))
-        engine.rollAndMoveInstant(forcedDice: (2, 3)) // 9 + 5 = 14
+        engine.rollAndMoveInstant(forcedDice: (2, 3))
         XCTAssertEqual(engine.players[0].position, 14)
         XCTAssertEqual(engine.players[0].cash, cashBefore)
         XCTAssertFalse(engine.players[0].hasRentShield)
     }
 
-    func testEqualizeWealthAndFortuneSpriteAndTrade() {
-        let engine = makeTestEngine(strategyCards: true)
+    func testEqualizeWealthAndTrade() {
+        let engine = makeClassicEngine(strategyCards: true)
         engine.players[0].cash = 200
         engine.players[1].cash = 1000
         engine.players[2].cash = 1400
@@ -140,21 +149,11 @@ final class DiceTownEngineTests: XCTestCase {
         let eq = StrategyCardInstance(kind: .equalizeWealth)
         engine.players[0].strategyCards = [eq]
         XCTAssertTrue(engine.playStrategyCard(cardId: eq.id, by: 0))
-        for p in engine.players {
-            XCTAssertEqual(p.cash, 1000)
-        }
+        for p in engine.players { XCTAssertEqual(p.cash, 1000) }
 
-        // Trade property + cash atomically
         engine.ownership[1] = PropertyOwnership(ownerId: 0)
         engine.ownership[6] = PropertyOwnership(ownerId: 1)
-        let proposal = TradeProposal(
-            fromPlayerId: 0,
-            toPlayerId: 1,
-            offeredCash: 50,
-            requestedCash: 0,
-            offeredTileIds: [1],
-            requestedTileIds: [6]
-        )
+        let proposal = TradeProposal(fromPlayerId: 0, toPlayerId: 1, offeredCash: 50, requestedCash: 0, offeredTileIds: [1], requestedTileIds: [6])
         XCTAssertTrue(engine.executeTrade(proposal))
         XCTAssertEqual(engine.ownership[1]?.ownerId, 1)
         XCTAssertEqual(engine.ownership[6]?.ownerId, 0)
@@ -162,18 +161,127 @@ final class DiceTownEngineTests: XCTestCase {
         XCTAssertEqual(engine.players[1].cash, 1050)
     }
 
-    func testFullFourAIMatchSimulationCompletesCleanly() {
+    // MARK: - Richman 4 Fun HD Mode Tests
+
+    func testRichmanRoamingSpiritsAndBanishCard() {
+        let engine = makeRichmanEngine()
+
+        // 1. Wealth Spirit blocks rent completely!
+        engine.ownership[6] = PropertyOwnership(ownerId: 1, houses: 4)
+        engine.attachSpirit(.wealth, to: 0)
+        let startCash = engine.players[0].cash
+        engine.rollAndMoveInstant(forcedDice: (3, 3))
+        XCTAssertEqual(engine.players[0].position, 6)
+        XCTAssertEqual(engine.players[0].cash, startCash)
+
+        // 2. Land Spirit claims rival unbuilt property FREE!
+        engine.phase = .preRoll
+        engine.ownership[9] = PropertyOwnership(ownerId: 1, houses: 0)
+        engine.attachSpirit(.land, to: 0)
+        engine.rollAndMoveInstant(forcedDice: (1, 2))
+        XCTAssertEqual(engine.players[0].position, 9)
+        XCTAssertEqual(engine.ownership[9]?.ownerId, 0)
+
+        // 3. Banish Spirit Card removes Misfortune Imp!
+        engine.phase = .preRoll
+        engine.usedStrategyCardThisTurn = false
+        engine.attachSpirit(.misfortune, to: 0)
+        let banish = StrategyCardInstance(kind: .banishSpirit)
+        engine.players[0].strategyCards = [banish]
+        XCTAssertTrue(engine.playStrategyCard(cardId: banish.id, by: 0))
+        XCTAssertNil(engine.players[0].attachedSpirit)
+    }
+
+    func testRichmanStockMarketRedBlackCardsAndBank() {
+        let engine = makeRichmanEngine()
+        let initialPrice = engine.stocks[0].price // SWEET = 40
+        XCTAssertTrue(engine.buyStock(ticker: "SWEET", shares: 10, by: 0))
+        XCTAssertEqual(engine.stocks[0].shares(for: 0), 10)
+        XCTAssertEqual(engine.players[0].cash, 1500 - initialPrice * 10)
+
+        // Play Red Bull Card -> guaranteed +10% limit up
+        let redCard = StrategyCardInstance(kind: .redStockCard)
+        engine.players[0].strategyCards = [redCard]
+        XCTAssertTrue(engine.playStrategyCard(cardId: redCard.id, by: 0, targetStockId: "SWEET"))
+        engine.tickStockMarket()
+        XCTAssertEqual(engine.stocks[0].price, Int((Double(initialPrice) * 1.10).rounded()))
+
+        // Bank deposit & withdraw
+        let cashBeforeDep = engine.players[0].cash
+        let bankBeforeDep = engine.players[0].bankDeposit
+        XCTAssertTrue(engine.depositToBank(amount: 200, by: 0))
+        XCTAssertEqual(engine.players[0].cash, cashBeforeDep - 200)
+        XCTAssertEqual(engine.players[0].bankDeposit, bankBeforeDep + 200)
+        XCTAssertTrue(engine.withdrawFromBank(amount: 100, by: 0))
+        XCTAssertEqual(engine.players[0].bankDeposit, bankBeforeDep + 100)
+    }
+
+    func testRichmanCardShopMiniGameAndTimeBombClinic() {
+        let engine = makeRichmanEngine()
+
+        // Landing on tile 2 opens Card Shop
+        engine.rollAndMoveInstant(forcedDice: (1, 1))
+        XCTAssertEqual(engine.phase, .cardShop)
+        let ticketsBefore = engine.players[0].pointTickets
+        engine.players[0].strategyCards = []
+        XCTAssertTrue(engine.buyCardFromShop(kind: .timeBomb, by: 0))
+        XCTAssertEqual(engine.players[0].pointTickets, ticketsBefore - StrategyCardKind.timeBomb.ticketCost)
+        engine.closeCardShop()
+
+        // Landing on tile 7 triggers Arcade Mini-Game -> awards tickets
+        engine.phase = .preRoll
+        engine.rollAndMoveInstant(forcedDice: (2, 3)) // 2 + 5 = 7
+        if case .miniGame = engine.phase {
+            let tBefore = engine.players[0].pointTickets
+            engine.completeMiniGame(ticketsEarned: 45)
+            XCTAssertEqual(engine.players[0].pointTickets, tBefore + 45)
+        } else {
+            XCTFail("Expected tile 7 to trigger miniGame in Richman Fun HD mode")
+        }
+
+        // Plant Time Bomb & step on it -> Town Clinic for 2 turns
+        engine.phase = .preRoll
+        engine.usedStrategyCardThisTurn = false
+        let bomb = StrategyCardInstance(kind: .timeBomb)
+        engine.players[0].strategyCards = [bomb]
+        XCTAssertTrue(engine.playStrategyCard(cardId: bomb.id, by: 0, roadblockTileId: 9))
+        engine.rollAndMoveInstant(forcedDice: (1, 2)) // 7 -> 10, hits bomb at 9!
+        XCTAssertEqual(engine.players[0].position, 10)
+        XCTAssertEqual(engine.players[0].clinicTurns, 2)
+    }
+
+    func testRichmanFreeUpgradeMonsterAndCommercialLandmark() {
+        let engine = makeRichmanEngine()
+        // Richman mode allows upgrading without owning full color set!
+        engine.ownership[1] = PropertyOwnership(ownerId: 0, houses: 4)
+        XCTAssertTrue(engine.canBuildHouse(on: 1, by: 0))
+        XCTAssertTrue(engine.buildHouse(on: 1, by: 0, preferredLandmark: .shoppingMall))
+        XCTAssertEqual(engine.ownership[1]?.landmark, .shoppingMall)
+        // Shopping Mall boosts hotel rent ($250) by +25% -> $313
+        XCTAssertEqual(engine.calculateRent(for: 1, diceTotal: 6), 313)
+
+        // Dino Stomp (Monster Card) stomps rival's Lv.5 landmark down to Lv.3!
+        engine.ownership[3] = PropertyOwnership(ownerId: 1, houses: 5, landmark: .resortHotel)
+        let dino = StrategyCardInstance(kind: .monsterCard)
+        engine.players[0].strategyCards = [dino]
+        XCTAssertTrue(engine.playStrategyCard(cardId: dino.id, by: 0, targetTileId: 3))
+        XCTAssertEqual(engine.ownership[3]?.houses, 3)
+        XCTAssertNil(engine.ownership[3]?.landmark)
+    }
+
+    func testFullFourAIRichmanFunHDSimulationCompletesCleanly() {
         let engine = GameEngine()
         engine.soundEnabled = false
+        engine.voiceEnabled = false
         engine.hapticsEnabled = false
         var cfg = GameConfig()
-        cfg.strategyCardsEnabled = true
-        cfg.turnLimit = 35
+        cfg.gameMode = .richmanFunHD
+        cfg.turnLimit = 30
         let seats = GameEngine.defaultSeats(for: .allAIArena, language: .en)
         engine.startMatch(seats: seats, config: cfg)
 
         var safetySteps = 0
-        while safetySteps < 900 {
+        while safetySteps < 1000 {
             safetySteps += 1
             if case .gameOver = engine.phase { break }
 
@@ -181,9 +289,26 @@ final class DiceTownEngineTests: XCTestCase {
             case .preRoll:
                 let pid = engine.currentPlayerIndex
                 if let plan = LocalStrategyAgent.planPreRollCard(playerId: pid, in: engine) {
-                    engine.playStrategyCard(cardId: plan.cardId, by: pid, remoteTotal: plan.remoteTotal, roadblockTileId: plan.roadblockTileId, targetPlayerId: plan.targetPlayerId)
+                    engine.playStrategyCard(
+                        cardId: plan.cardId,
+                        by: pid,
+                        remoteTotal: plan.remoteTotal,
+                        roadblockTileId: plan.roadblockTileId,
+                        targetPlayerId: plan.targetPlayerId,
+                        targetTileId: plan.targetTileId,
+                        targetStockId: plan.targetStockId
+                    )
                 }
                 engine.rollAndMoveInstant()
+
+            case .cardShop:
+                LocalStrategyAgent.handleCardShopVisit(playerId: engine.currentPlayerIndex, in: engine)
+
+            case .bankCounter:
+                LocalStrategyAgent.handleBankVisit(playerId: engine.currentPlayerIndex, in: engine)
+
+            case .miniGame:
+                engine.completeMiniGame(ticketsEarned: 35)
 
             case .landingBuyOrAuction(let tid):
                 let pid = engine.currentPlayerIndex
@@ -217,7 +342,7 @@ final class DiceTownEngineTests: XCTestCase {
             XCTAssertTrue(engine.players.indices.contains(winnerId))
             XCTAssertFalse(engine.players[winnerId].isBankrupt)
         } else {
-            XCTFail("Expected 4-AI simulation to reach gameOver cleanly within 900 steps, ended in phase \(engine.phase)")
+            XCTFail("Expected Richman Fun HD 4-AI simulation to finish cleanly, ended in \(engine.phase)")
         }
     }
 }

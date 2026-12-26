@@ -265,6 +265,60 @@ public enum BoardDefinition {
         tiles.filter { $0.kind == .utility }.map(\.id)
     }
 
+    /// Maps key non-property tiles into Richman 4 Fun HD special landmarks (Card Shops, Arcade Mini-Games, Town Bank).
+    public static func richmanOverlay(for tileId: Int) -> RichmanTileOverlay? {
+        switch tileId {
+        case 2, 33:     return .cardShop
+        case 7, 22, 36: return .arcadeMiniGame
+        case 17:        return .townBank
+        default:        return nil
+        }
+    }
+
+    public static func displayEmoji(for tile: BoardTile, mode: GameMode) -> String {
+        guard mode == .richmanFunHD else { return tile.emoji }
+        if tile.id == 10 { return "🏥" }
+        switch richmanOverlay(for: tile.id) {
+        case .cardShop:       return "🏪"
+        case .arcadeMiniGame: return "🕹️"
+        case .townBank:       return "🏦"
+        case .none:           return tile.emoji
+        }
+    }
+
+    public static func displayShortName(for tile: BoardTile, mode: GameMode, lang: AppLanguage) -> String {
+        guard mode == .richmanFunHD else { return tile.shortName.text(lang) }
+        if tile.id == 10 { return lang == .zh ? "诊所/屋" : "Clinic" }
+        switch richmanOverlay(for: tile.id) {
+        case .cardShop:       return lang == .zh ? "卡片屋" : "Cards"
+        case .arcadeMiniGame: return lang == .zh ? "游乐场" : "Arcade"
+        case .townBank:       return lang == .zh ? "银行" : "Bank"
+        case .none:           return tile.shortName.text(lang)
+        }
+    }
+
+    public static func displayFullName(for tile: BoardTile, mode: GameMode, lang: AppLanguage) -> String {
+        guard mode == .richmanFunHD else { return tile.name.text(lang) }
+        if tile.id == 10 { return lang == .zh ? "小镇诊所 / 泡泡屋" : "Town Clinic / Jail" }
+        switch richmanOverlay(for: tile.id) {
+        case .cardShop:       return lang == .zh ? "奇妙卡片屋" : "Wonder Card Shop"
+        case .arcadeMiniGame: return lang == .zh ? "欢乐游乐场" : "Fun Mini-Game Arcade"
+        case .townBank:       return lang == .zh ? "糖果小镇银行" : "Candy Town Bank"
+        case .none:           return tile.name.text(lang)
+        }
+    }
+
+    public static func initialStocks() -> [StockItem] {
+        [
+            StockItem(id: "SWEET", name: LocalizedText("糖果食品", "SweetCo"), emoji: "🍬", accentHex: "#F472B6", price: 40, previousPrice: 40, history: [38, 39, 41, 40]),
+            StockItem(id: "RAIL",  name: LocalizedText("云端电车", "CloudRail"), emoji: "🚂", accentHex: "#3B82F6", price: 55, previousPrice: 55, history: [52, 54, 53, 55]),
+            StockItem(id: "BERRY", name: LocalizedText("草莓甜品", "BerryPop"), emoji: "🍓", accentHex: "#F95A5A", price: 32, previousPrice: 32, history: [30, 31, 33, 32]),
+            StockItem(id: "WIND",  name: LocalizedText("阳光能源", "SunWind"), emoji: "⚡️", accentHex: "#F59E0B", price: 48, previousPrice: 48, history: [46, 47, 49, 48]),
+            StockItem(id: "STAR",  name: LocalizedText("星光地产", "StarLand"), emoji: "⭐️", accentHex: "#6366F1", price: 75, previousPrice: 75, history: [71, 73, 74, 75]),
+            StockItem(id: "TOY",   name: LocalizedText("彩虹玩具", "ToyBox"), emoji: "🧸", accentHex: "#10B981", price: 26, previousPrice: 26, history: [25, 27, 25, 26])
+        ]
+    }
+
     // MARK: - 11x11 Square Tabletop Geometry
     // Corner ratio: corners are 1.45× wider than edge tiles so corners feel plush and legible.
 

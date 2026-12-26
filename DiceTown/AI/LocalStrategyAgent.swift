@@ -7,17 +7,40 @@ public struct PlannedCardPlay: Sendable {
     public let remoteTotal: Int?
     public let roadblockTileId: Int?
     public let targetPlayerId: Int?
+    public let targetTileId: Int?
+    public let targetStockId: String?
     public let tableTalk: String
     public let reasoning: String
+
+    public init(
+        cardId: UUID,
+        kind: StrategyCardKind,
+        remoteTotal: Int? = nil,
+        roadblockTileId: Int? = nil,
+        targetPlayerId: Int? = nil,
+        targetTileId: Int? = nil,
+        targetStockId: String? = nil,
+        tableTalk: String,
+        reasoning: String
+    ) {
+        self.cardId = cardId
+        self.kind = kind
+        self.remoteTotal = remoteTotal
+        self.roadblockTileId = roadblockTileId
+        self.targetPlayerId = targetPlayerId
+        self.targetTileId = targetTileId
+        self.targetStockId = targetStockId
+        self.tableTalk = tableTalk
+        self.reasoning = reasoning
+    }
 }
 
-/// Offline heuristic strategy brain for all 6 cartoon AI personas + Casual/Tactician/Master scaling.
+/// Offline heuristic strategy brain for all 6 cartoon AI personas across Classic & Richman Fun HD modes.
 @MainActor
 public enum LocalStrategyAgent {
 
     // MARK: - Valuation Engine
 
-    /// Estimates strategic value of owning `tileId` from `playerId`'s perspective.
     public static func evaluateTileValue(tileId: Int, for playerId: Int, in engine: GameEngine) -> Int {
         let tile = BoardDefinition.tile(tileId)
         guard tile.isOwnable else { return 0 }
@@ -33,27 +56,11 @@ public enum LocalStrategyAgent {
             }, by: { $0 }).mapValues(\.count)
             let maxRival = rivalCounts.values.max() ?? 0
 
-            // Completes MY monopoly! Huge multiplier!
-            if myCount == ids.count - 1 {
-                score *= 2.15
-            } else if myCount > 0 {
-                score *= 1.30
-            }
-
-            // Blocks a rival's imminent monopoly!
-            if maxRival == ids.count - 1 {
-                score *= 1.65
-            }
-
-            // Preferred district personality bonus
-            if persona.preferredGroups.contains(group) {
-                score *= 1.16
-            }
-
-            // High-landing probability districts (Orange & Red are classic Monopoly ROI kings)
-            if group == .orange || group == .red {
-                score *= 1.12
-            }
+            if myCount == ids.count - 1 { score *= 2.15 }
+            else if myCount > 0 { score *= 1.30 }
+            if maxRival == ids.count - 1 { score *= 1.65 }
+            if persona.preferredGroups.contains(group) { score *= 1.16 }
+            if group == .orange || group == .red { score *= 1.12 }
         } else if tile.kind == .transit {
             let owned = engine.ownedTransitCount(for: playerId)
             score *= (1.0 + Double(owned) * 0.25)
@@ -63,10 +70,7 @@ public enum LocalStrategyAgent {
             score *= (owned >= 1 ? 1.35 : 0.92)
         }
 
-        if engine.ownership[tileId]?.isMortgaged == true {
-            score *= 0.65
-        }
-
+        if engine.ownership[tileId]?.isMortgaged == true { score *= 0.65 }
         return Int(score.rounded())
     }
 
@@ -77,7 +81,6 @@ public enum LocalStrategyAgent {
         let unownedCount = BoardDefinition.tiles.filter { $0.isOwnable && engine.ownership[$0.id] == nil }.count
         let dangerHigh = engine.ownership.values.contains { $0.ownerId != playerId && $0.houses >= 3 }
 
-        // Early game: leave jail ASAP to buy land. Late game with rival hotels: staying in jail is smart!
         if unownedCount >= 7 || (!dangerHigh && p.cash > 450) {
             if p.jailFreeCards > 0 {
                 let remark = engine.language == .zh ? "用通行证溜出来继续买买买！" : "Using my Free Pass — back to shopping!"
@@ -91,14 +94,25 @@ public enum LocalStrategyAgent {
         return (false, false, "")
     }
 
-    // MARK: - Pre-Roll Strategy Card Planner
+    // MARK: - Pre-Roll Strategy Card Planner (All 14 Classic + Richman 4 Fun Cards)
 
     public static func planPreRollCard(playerId: Int, in engine: GameEngine) -> PlannedCardPlay? {
         guard engine.config.strategyCardsEnabled, !engine.usedStrategyCardThisTurn else { return nil }
         let p = engine.players[playerId]
-        guard !p.strategyCards.isEmpty else { return nil }
-
+        guard !p.strategyCards.isEmpty, p.clinicTurns == 0 else { return nil }
         let lang = engine.language
+
+        // 0. Banish attached Misfortune / Broke Spirit immediately!
+        if let card = p.strategyCards.first(where: { $0.kind == .banishSpirit }) {
+            if let mySp = p.attachedSpirit, !mySp.kind.isGood {
+                let talk = lang == .zh ? "叮铃铃！快把【\(mySp.kind.title.zh)】送走！" : "Ding! Banishing \(mySp.kind.title.en) right away!"
+                return PlannedCardPlay(cardId: card.id, kind: .banishSpirit, tableTalk: talk, reasoning: "Removed harmful spirit before rolling.")
+            }
+            if let luckyRival = engine.activePlayers.first(where: { $0.id != playerId && $0.attachedSpirit?.kind == .wealth }) {
+                let talk = lang == .zh ? "嘿嘿，把 \(luckyRival.name) 的小财神请走吧~" : "Shooing away \(luckyRival.name)'s Wealth Spirit!"
+                return PlannedCardPlay(cardId: card.id, kind: .banishSpirit, targetPlayerId: luckyRival.id, tableTalk: talk, reasoning: "Stripped rival's Wealth Spirit.")
+            }
+        }
 
         // 1. Equalize Wealth when significantly trailing cash average
         if let card = p.strategyCards.first(where: { $0.kind == .equalizeWealth }) {
@@ -106,19 +120,65 @@ public enum LocalStrategyAgent {
             let avg = active.reduce(0) { $0 + $1.cash } / max(1, active.count)
             if avg - p.cash >= 220 {
                 let talk = lang == .zh ? "嘿嘿，发动【均富卡】！大家有福同享！" : "Time for Equalize Cash! Sharing is caring!"
-                let reason = lang == .zh ? "当前现金低于全场均值 $\(avg - p.cash)，触发均富收益最大。" : "Cash trails average by $\(avg - p.cash); Equalize Cash yields strong gain."
-                return PlannedCardPlay(cardId: card.id, kind: .equalizeWealth, remoteTotal: nil, roadblockTileId: nil, targetPlayerId: nil, tableTalk: talk, reasoning: reason)
+                return PlannedCardPlay(cardId: card.id, kind: .equalizeWealth, tableTalk: talk, reasoning: "Cash trails average by $\(avg - p.cash).")
             }
         }
 
-        // 2. Remote Dice: scan 1...12 steps ahead for highest-value landing
+        // 2. Free Upgrade Card on best owned unmaxed property
+        if let card = p.strategyCards.first(where: { $0.kind == .upgradeCard }) {
+            let candidates = engine.ownedTileIds(for: playerId).filter {
+                BoardDefinition.tile($0).kind == .property && engine.ownership[$0]?.isMortgaged == false && (engine.ownership[$0]?.houses ?? 5) < 5
+            }
+            if let best = candidates.max(by: { BoardDefinition.tile($0).price < BoardDefinition.tile($1).price }) {
+                let tName = BoardDefinition.tile(best).name.text(lang)
+                let talk = lang == .zh ? "免费建屋卡！帮【\(tName)】立刻加盖一层！" : "Free Upgrade Card on \(tName)!"
+                return PlannedCardPlay(cardId: card.id, kind: .upgradeCard, targetTileId: best, tableTalk: talk, reasoning: "Free upgrade on high-value owned tile.")
+            }
+        }
+
+        // 3. Dino Stomp (Monster Card) on rival's highest-level building
+        if let card = p.strategyCards.first(where: { $0.kind == .monsterCard }) {
+            let target = engine.ownership
+                .filter { $0.value.ownerId != playerId && $0.value.houses >= 2 }
+                .max(by: { $0.value.houses < $1.value.houses })?.key
+            if let tid = target {
+                let tName = BoardDefinition.tile(tid).name.text(lang)
+                let talk = lang == .zh ? "小恐龙出动！把【\(tName)】踩扁两级！" : "Mini-Dino stomp on \(tName)!"
+                return PlannedCardPlay(cardId: card.id, kind: .monsterCard, targetTileId: tid, tableTalk: talk, reasoning: "Demolishes rival's top rent threat.")
+            }
+        }
+
+        // 4. Stock Red / Black manipulation cards
+        if engine.config.isRichmanFunHD {
+            if let card = p.strategyCards.first(where: { $0.kind == .redStockCard }) {
+                let myStock = engine.stocks.max(by: { $0.shares(for: playerId) * $0.price < $1.shares(for: playerId) * $1.price })
+                if let s = myStock, s.shares(for: playerId) >= 5 {
+                    let talk = lang == .zh ? "红卡涨停！\(s.name.zh) 给我冲！" : "Red Bull Card on \(s.name.en)!"
+                    return PlannedCardPlay(cardId: card.id, kind: .redStockCard, targetStockId: s.id, tableTalk: talk, reasoning: "Boosts held stock +10% for 2 rounds.")
+                }
+            }
+            if let card = p.strategyCards.first(where: { $0.kind == .blackStockCard }) {
+                let rivalStock = engine.stocks.first(where: { s in
+                    engine.activePlayers.contains { $0.id != playerId && s.shares(for: $0.id) >= 5 }
+                })
+                if let s = rivalStock {
+                    let talk = lang == .zh ? "黑卡砸盘！\(s.name.zh) 跌停警告！" : "Black Bear Card on \(s.name.en)!"
+                    return PlannedCardPlay(cardId: card.id, kind: .blackStockCard, targetStockId: s.id, tableTalk: talk, reasoning: "Cuts rival stock value.")
+                }
+            }
+        }
+
+        // 5. Remote Dice: scan 1...12 steps ahead for highest-value landing
         if !p.isInJail, let card = p.strategyCards.first(where: { $0.kind == .remoteDice }) {
             var bestStep: Int? = nil
-            var bestScore = 80 // Only spend Remote Dice if landing is clearly great
+            var bestScore = 80
             for step in 1...12 {
                 let target = (p.position + step) % BoardDefinition.tileCount
+                if engine.timeBombs.contains(target) { continue }
                 let tile = BoardDefinition.tile(target)
                 var s = 0
+                if engine.boardSpirits[target]?.isGood == true { s += 200 }
+                if engine.boardSpirits[target]?.isGood == false { s -= 180 }
                 if target == 0 { s += 260 }
                 else if target == 20 && engine.freeParkingPot >= 150 { s += engine.freeParkingPot }
                 else if tile.isOwnable, engine.ownership[target] == nil, p.cash >= tile.price {
@@ -126,20 +186,16 @@ public enum LocalStrategyAgent {
                 } else if let prop = engine.ownership[target], prop.ownerId != playerId, !prop.isMortgaged {
                     s -= engine.calculateRent(for: target, diceTotal: step) * 2
                 }
-                if s > bestScore {
-                    bestScore = s
-                    bestStep = step
-                }
+                if s > bestScore { bestScore = s; bestStep = step }
             }
             if let step = bestStep {
                 let targetName = BoardDefinition.tile((p.position + step) % BoardDefinition.tileCount).name.text(lang)
-                let talk = lang == .zh ? "遥控骰子锁定 \(step) 步，精准空降【\(targetName)】！" : "Remote Dice locked on \(step) — landing straight on \(targetName)!"
-                let reason = lang == .zh ? "跳过危险区域并直达高价值格 \(targetName)。" : "Bypasses rival rent zones and hits high-value tile \(targetName)."
-                return PlannedCardPlay(cardId: card.id, kind: .remoteDice, remoteTotal: step, roadblockTileId: nil, targetPlayerId: nil, tableTalk: talk, reasoning: reason)
+                let talk = lang == .zh ? "遥控骰子锁定 \(step) 步，精准空降【\(targetName)】！" : "Remote Dice locked on \(step) — landing on \(targetName)!"
+                return PlannedCardPlay(cardId: card.id, kind: .remoteDice, remoteTotal: step, tableTalk: talk, reasoning: "Hits high-value tile \(targetName).")
             }
         }
 
-        // 3. Rent Shield if high-rent rival tiles lie 2...11 steps ahead
+        // 6. Rent Shield if high-rent rival tiles lie ahead
         if !p.hasRentShield, !p.isInJail, let card = p.strategyCards.first(where: { $0.kind == .rentShield }) {
             var maxThreat = 0
             for step in 2...11 {
@@ -150,48 +206,59 @@ public enum LocalStrategyAgent {
             }
             if maxThreat >= 140 {
                 let talk = lang == .zh ? "前方租金好贵，先撑起【免租护盾】！" : "Expensive street ahead — popping my Rent Shield!"
-                let reason = lang == .zh ? "前方存在高达 $\(maxThreat) 租金威胁。" : "High rent threat ($\(maxThreat)) detected ahead."
-                return PlannedCardPlay(cardId: card.id, kind: .rentShield, remoteTotal: nil, roadblockTileId: nil, targetPlayerId: nil, tableTalk: talk, reasoning: reason)
+                return PlannedCardPlay(cardId: card.id, kind: .rentShield, tableTalk: talk, reasoning: "High rent threat ($\(maxThreat)) detected ahead.")
             }
         }
 
-        // 4. Fortune Sprite when owning several properties or approaching tax
-        if p.fortuneSpriteTurns == 0, let card = p.strategyCards.first(where: { $0.kind == .fortuneSprite }) {
+        // 7. Fortune Sprite
+        if !p.hasWealthProtection, let card = p.strategyCards.first(where: { $0.kind == .fortuneSprite }) {
             let ownedCount = engine.ownedTileIds(for: playerId).count
             let nearTax = (1...9).contains { BoardDefinition.tile((p.position + $0) % BoardDefinition.tileCount).kind == .tax }
             if ownedCount >= 3 || nearTax {
-                let talk = lang == .zh ? "请出小财神！未来两回合收租翻喜又免税！" : "Calling the Fortune Sprite! Bonus rent & zero taxes!"
-                let reason = lang == .zh ? "已拥有 \(ownedCount) 处资产或临近税格，财神收益高。" : "Strong property portfolio or nearby tax tile makes Fortune Sprite profitable."
-                return PlannedCardPlay(cardId: card.id, kind: .fortuneSprite, remoteTotal: nil, roadblockTileId: nil, targetPlayerId: nil, tableTalk: talk, reasoning: reason)
+                let talk = lang == .zh ? "请出小财神！收租翻喜又免税！" : "Calling the Wealth Spirit! Bonus rent & zero taxes!"
+                return PlannedCardPlay(cardId: card.id, kind: .fortuneSprite, tableTalk: talk, reasoning: "Strong portfolio makes Wealth Spirit profitable.")
             }
         }
 
-        // 5. Roadblock on my highest-rent property right ahead of a rival
+        // 8. Time Bomb ahead of leading rival
+        if let card = p.strategyCards.first(where: { $0.kind == .timeBomb }) {
+            if let leader = engine.activePlayers.filter({ $0.id != playerId && !$0.isInJail && $0.clinicTurns == 0 }).max(by: { engine.netWorth(of: $0.id) < engine.netWorth(of: $1.id) }) {
+                let trapTile = (leader.position + 5) % BoardDefinition.tileCount
+                if !engine.timeBombs.contains(trapTile) {
+                    let tName = BoardDefinition.tile(trapTile).name.text(lang)
+                    let talk = lang == .zh ? "在【\(tName)】悄悄埋一颗定时炸弹，小心脚下哦~" : "Planting a cheeky Time Bomb on \(tName)!"
+                    return PlannedCardPlay(cardId: card.id, kind: .timeBomb, roadblockTileId: trapTile, tableTalk: talk, reasoning: "Slows down leading rival.")
+                }
+            }
+        }
+
+        // 9. Roadblock on owned high-rent tile ahead of rival
         if let card = p.strategyCards.first(where: { $0.kind == .roadblock }) {
             var bestTrap: (tileId: Int, rent: Int)? = nil
             for rival in engine.activePlayers where rival.id != playerId && !rival.isInJail {
                 for step in 2...9 {
                     let tid = (rival.position + step) % BoardDefinition.tileCount
-                    if !engine.roadblocks.contains(tid),
-                       let prop = engine.ownership[tid],
-                       prop.ownerId == playerId,
-                       !prop.isMortgaged {
+                    if !engine.roadblocks.contains(tid), let prop = engine.ownership[tid], prop.ownerId == playerId, !prop.isMortgaged {
                         let rent = engine.calculateRent(for: tid, diceTotal: 7)
-                        if rent >= 60 && rent > (bestTrap?.rent ?? 0) {
-                            bestTrap = (tid, rent)
-                        }
+                        if rent >= 60 && rent > (bestTrap?.rent ?? 0) { bestTrap = (tid, rent) }
                     }
                 }
             }
             if let trap = bestTrap {
                 let tName = BoardDefinition.tile(trap.tileId).name.text(lang)
-                let talk = lang == .zh ? "嘿嘿，在【\(tName)】放个可爱路障请大家做客~" : "Leaving a cute roadblock on \(tName) — come visit!"
-                let reason = lang == .zh ? "在对手必经的高租金自有地块 \(tName) 设卡。" : "Traps rival onto high-rent owned tile \(tName)."
-                return PlannedCardPlay(cardId: card.id, kind: .roadblock, remoteTotal: nil, roadblockTileId: trap.tileId, targetPlayerId: nil, tableTalk: talk, reasoning: reason)
+                let talk = lang == .zh ? "在【\(tName)】放个可爱路障请大家做客~" : "Leaving a cute roadblock on \(tName)!"
+                return PlannedCardPlay(cardId: card.id, kind: .roadblock, roadblockTileId: trap.tileId, tableTalk: talk, reasoning: "Traps rival onto high-rent tile \(tName).")
             }
         }
 
-        // 6. Stay Put Card on a rival currently standing on my high-rent property
+        // 10. Turtle Card or Stay Card
+        if let card = p.strategyCards.first(where: { $0.kind == .turtleCard }) {
+            if let victim = engine.activePlayers.first(where: { $0.id != playerId && $0.turtleTurns == 0 && !$0.isInJail }) {
+                let talk = lang == .zh ? "送 \(victim.name) 一张乌龟慢步卡，慢慢欣赏风景吧~" : "Turtle Card for \(victim.name) — take it slow!"
+                return PlannedCardPlay(cardId: card.id, kind: .turtleCard, targetPlayerId: victim.id, tableTalk: talk, reasoning: "Slows down rival for 3 turns.")
+            }
+        }
+
         if let card = p.strategyCards.first(where: { $0.kind == .stayCard }) {
             let bestVictim = engine.activePlayers
                 .filter { $0.id != playerId && !$0.isInJail && $0.frozenStayTurns == 0 }
@@ -204,26 +271,81 @@ public enum LocalStrategyAgent {
             if let victim = bestVictim {
                 let vName = engine.players[victim.0].name
                 let talk = lang == .zh ? "别走呀 \(vName)！再多住一晚吧~" : "Stay one more night, \(vName)!"
-                let reason = lang == .zh ? "对手正站在高租金地块上，停留可再收 $\(victim.1)。" : "Forces rival to pay $\(victim.1) rent again."
-                return PlannedCardPlay(cardId: card.id, kind: .stayCard, remoteTotal: nil, roadblockTileId: nil, targetPlayerId: victim.0, tableTalk: talk, reasoning: reason)
+                return PlannedCardPlay(cardId: card.id, kind: .stayCard, targetPlayerId: victim.0, tableTalk: talk, reasoning: "Forces rival to pay $\(victim.1) rent again.")
             }
         }
 
-        // 7. Buyout Ticket when cash is healthy and unowned/rival land is ahead
+        // 11. Buyout Ticket
         if !p.hasBuyoutBuff, p.cash >= 320, let card = p.strategyCards.first(where: { $0.kind == .buyoutCard }) {
             let juicyAhead = (2...10).contains { step in
-                let tid = (p.position + step) % BoardDefinition.tileCount
-                let t = BoardDefinition.tile(tid)
+                let t = BoardDefinition.tile((p.position + step) % BoardDefinition.tileCount)
                 return t.isOwnable && t.price >= 180
             }
             if juicyAhead {
-                let talk = lang == .zh ? "闪购特权卡启动，准备半价扫货！" : "Buyout Ticket ready — bargain hunting time!"
-                let reason = lang == .zh ? "前方存在高价地块，闪购折扣收益显著。" : "High-value land lies ahead for 50% discount or rival buyout."
-                return PlannedCardPlay(cardId: card.id, kind: .buyoutCard, remoteTotal: nil, roadblockTileId: nil, targetPlayerId: nil, tableTalk: talk, reasoning: reason)
+                let talk = lang == .zh ? "购地特权卡启动，准备半价扫货！" : "Buyout Ticket ready — bargain hunting time!"
+                return PlannedCardPlay(cardId: card.id, kind: .buyoutCard, tableTalk: talk, reasoning: "High-value land lies ahead.")
             }
         }
 
         return nil
+    }
+
+    // MARK: - Richman 4 Fun HD AI Visits (Card Shop, Bank, Stock Market)
+
+    public static func handleCardShopVisit(playerId: Int, in engine: GameEngine) {
+        let p = engine.players[playerId]
+        let wishlist: [StrategyCardKind] = p.persona == .panda
+            ? [.timeBomb, .equalizeWealth, .monsterCard, .remoteDice, .roadblock]
+            : [.remoteDice, .upgradeCard, .rentShield, .redStockCard, .banishSpirit, .fortuneSprite]
+        var bought = 0
+        for kind in wishlist where bought < 2 {
+            if engine.players[playerId].pointTickets >= kind.ticketCost && engine.players[playerId].strategyCards.count < engine.maxHandSize {
+                if engine.buyCardFromShop(kind: kind, by: playerId) {
+                    bought += 1
+                }
+            }
+        }
+        engine.closeCardShop()
+    }
+
+    public static func handleBankVisit(playerId: Int, in engine: GameEngine) {
+        let p = engine.players[playerId]
+        let excess = p.cash - max(450, p.persona.cashReserveTarget + 200)
+        if excess >= 200 {
+            let dep = (excess / 100) * 100
+            engine.depositToBank(amount: dep, by: playerId)
+        }
+        engine.closeBankCounter()
+    }
+
+    public static func handleStockTrading(playerId: Int, in engine: GameEngine) {
+        guard engine.config.isRichmanFunHD else { return }
+        let p = engine.players[playerId]
+
+        // 1. Sell stocks facing Black Card or profitable peaks when cash is low
+        for stock in engine.stocks {
+            let sh = stock.shares(for: playerId)
+            guard sh > 0 else { continue }
+            if stock.blackCardTurns > 0 || (p.cash < 250 && stock.delta > 0) {
+                engine.sellStock(ticker: stock.id, shares: sh, by: playerId)
+            }
+        }
+
+        // 2. Buy stocks with excess cash (especially Red Card or strong momentum!)
+        let spareCash = engine.players[playerId].cash - (p.persona.cashReserveTarget + 260)
+        if spareCash >= 120 {
+            let pick = engine.stocks.max { a, b in
+                let scoreA = (a.redCardTurns > 0 ? 50 : 0) - (a.blackCardTurns > 0 ? 60 : 0) + a.delta * 3
+                let scoreB = (b.redCardTurns > 0 ? 50 : 0) - (b.blackCardTurns > 0 ? 60 : 0) + b.delta * 3
+                return scoreA < scoreB
+            }
+            if let s = pick, s.price > 0, s.blackCardTurns == 0 {
+                let qty = min(8, spareCash / s.price)
+                if qty >= 2 {
+                    engine.buyStock(ticker: s.id, shares: qty, by: playerId)
+                }
+            }
+        }
     }
 
     // MARK: - Buy vs Auction Decision
@@ -257,10 +379,7 @@ public enum LocalStrategyAgent {
         let talk = lang == .zh
             ? "先留点现金防身，【\(tile.name.zh)】交给大家竞拍吧！"
             : "Keeping cash cozy — let's auction \(tile.name.en)!"
-        let reason = lang == .zh
-            ? "保留现金缓冲 $\(reserve)，送拍或许能低价捡漏。"
-            : "Preserving cash reserve ($\(reserve)) and testing auction price."
-        return (false, talk, reason)
+        return (false, talk, "Preserving cash reserve ($\(reserve)).")
     }
 
     // MARK: - Live Auction Bidding
@@ -289,7 +408,7 @@ public enum LocalStrategyAgent {
         }
     }
 
-    // MARK: - Post-Roll Building & Unmortgaging
+    // MARK: - Post-Roll Building, Stocks & Unmortgaging
 
     public static func performPostRollManagement(playerId: Int, in engine: GameEngine) {
         let p = engine.players[playerId]
@@ -304,35 +423,31 @@ public enum LocalStrategyAgent {
             }
         }
 
-        // 2. Build houses/hotels on completed monopolies (respecting even-building!)
+        // 2. Build houses/landmarks
         var builtCount = 0
-        while builtCount < 4 {
+        while builtCount < 3 {
             let buildable = engine.ownedTileIds(for: playerId).filter { engine.canBuildHouse(on: $0, by: playerId) }
             guard !buildable.isEmpty else { break }
-
-            // Sort by best ROI: prefer groups up to 3 houses, preferred groups, and orange/red/lightBlue
-            let best = buildable.max { a, b in
-                let scoreA = buildPriority(tileId: a, playerId: playerId, engine: engine)
-                let scoreB = buildPriority(tileId: b, playerId: playerId, engine: engine)
-                return scoreA < scoreB
-            }
+            let best = buildable.max { buildPriority(tileId: $0, playerId: playerId, engine: engine) < buildPriority(tileId: $1, playerId: playerId, engine: engine) }
             guard let target = best else { break }
             let cost = BoardDefinition.tile(target).houseCost
             let minKeep = p.difficulty == .master ? max(90, reserve - 60) : reserve
             guard engine.players[playerId].cash - cost >= minKeep else { break }
-            if !engine.buildHouse(on: target, by: playerId) { break }
+            let preferredLm: CommercialLandmark = p.persona == .panda ? .researchLab : (p.persona == .duck ? .resortHotel : .shoppingMall)
+            if !engine.buildHouse(on: target, by: playerId, preferredLandmark: preferredLm) { break }
             builtCount += 1
         }
+
+        // 3. Richman Fun HD stock market trades
+        handleStockTrading(playerId: playerId, in: engine)
     }
 
     private static func buildPriority(tileId: Int, playerId: Int, engine: GameEngine) -> Int {
         let tile = BoardDefinition.tile(tileId)
         let houses = engine.ownership[tileId]?.houses ?? 0
         var score = tile.price
-        if houses < 3 { score += 300 } // Race to 3-house ROI sweet spot
-        if let g = tile.colorGroup, engine.players[playerId].persona.preferredGroups.contains(g) {
-            score += 120
-        }
+        if houses < 3 { score += 300 }
+        if let g = tile.colorGroup, engine.players[playerId].persona.preferredGroups.contains(g) { score += 120 }
         if tile.colorGroup == .orange || tile.colorGroup == .red { score += 100 }
         return score
     }
@@ -342,33 +457,34 @@ public enum LocalStrategyAgent {
     public static func resolveDebtStep(debt: DebtObligation, in engine: GameEngine) {
         let pid = debt.debtorId
 
-        // 1. If rent debt and player holds a Rent Shield in hand, use it immediately!
+        // 1. Reactive Rent Shield
         if debt.isRent, let shield = engine.players[pid].strategyCards.first(where: { $0.kind == .rentShield }) {
             engine.playStrategyCard(cardId: shield.id, by: pid)
             return
         }
 
-        // 2. Sell houses evenly until cash >= debt.amount
+        // 2. Sell Stocks first!
+        if engine.players[pid].cash < debt.amount {
+            for stock in engine.stocks where engine.players[pid].cash < debt.amount {
+                let sh = stock.shares(for: pid)
+                if sh > 0 { engine.sellStock(ticker: stock.id, shares: sh, by: pid) }
+            }
+        }
+
+        // 3. Sell houses evenly
         while engine.players[pid].cash < debt.amount {
             let sellable = engine.ownedTileIds(for: pid).filter { engine.canSellHouse(on: $0, by: pid) }
-            guard let pick = sellable.min(by: { BoardDefinition.tile($0).price < BoardDefinition.tile($1).price }) else {
-                break
-            }
+            guard let pick = sellable.min(by: { BoardDefinition.tile($0).price < BoardDefinition.tile($1).price }) else { break }
             if !engine.sellHouse(on: pick, by: pid) { break }
         }
 
-        // 3. Mortgage lowest-priority properties until cash >= debt.amount
+        // 4. Mortgage lowest-priority properties
         while engine.players[pid].cash < debt.amount {
             let mortgageable = engine.ownedTileIds(for: pid).filter { engine.canMortgage(tileId: $0, by: pid) }
-            guard let pick = mortgageable.min(by: {
-                evaluateTileValue(tileId: $0, for: pid, in: engine) < evaluateTileValue(tileId: $1, for: pid, in: engine)
-            }) else {
-                break
-            }
+            guard let pick = mortgageable.min(by: { evaluateTileValue(tileId: $0, for: pid, in: engine) < evaluateTileValue(tileId: $1, for: pid, in: engine) }) else { break }
             if !engine.mortgageProperty(tileId: pick, by: pid) { break }
         }
 
-        // 4. Pay or declare bankruptcy
         if engine.players[pid].cash >= debt.amount {
             engine.settlePendingDebtIfPossible()
         } else {
@@ -389,11 +505,8 @@ public enum LocalStrategyAgent {
             return TradeResponse(verdict: .decline, tableTalk: msg, reasoning: "Trade failed validation.", counterProposal: nil, usedLLM: false)
         }
 
-        // Value received by responder vs value given by responder
         var incomingValue = Double(proposal.offeredCash + proposal.offeredJailCards * 55)
-        for tid in proposal.offeredTileIds {
-            incomingValue += Double(evaluateTileValue(tileId: tid, for: responderId, in: engine))
-        }
+        for tid in proposal.offeredTileIds { incomingValue += Double(evaluateTileValue(tileId: tid, for: responderId, in: engine)) }
         for cid in proposal.offeredCardIds {
             if let card = engine.players[proposerId].strategyCards.first(where: { $0.id == cid }) {
                 incomingValue += Double(card.kind.estimatedValue)
@@ -403,13 +516,9 @@ public enum LocalStrategyAgent {
         var outgoingValue = Double(proposal.requestedCash + proposal.requestedJailCards * 55)
         for tid in proposal.requestedTileIds {
             var tileVal = Double(evaluateTileValue(tileId: tid, for: responderId, in: engine))
-            // Extra reluctance if giving this tile completes proposer's monopoly!
             if let group = BoardDefinition.tile(tid).colorGroup {
                 let ids = BoardDefinition.tileIds(in: group)
-                let proposerOwned = ids.filter { engine.ownership[$0]?.ownerId == proposerId }.count
-                if proposerOwned == ids.count - 1 {
-                    tileVal *= 1.35
-                }
+                if ids.filter({ engine.ownership[$0]?.ownerId == proposerId }).count == ids.count - 1 { tileVal *= 1.35 }
             }
             outgoingValue += tileVal
         }
@@ -419,21 +528,12 @@ public enum LocalStrategyAgent {
             }
         }
 
-        let generosity = responder.persona.tradeGenerosity
-        let adjustedIncoming = incomingValue * generosity
-        let ratio = outgoingValue > 0 ? (adjustedIncoming / outgoingValue) : 2.0
-
+        let ratio = outgoingValue > 0 ? ((incomingValue * responder.persona.tradeGenerosity) / outgoingValue) : 2.0
         if ratio >= 0.96 && responder.cash - proposal.requestedCash >= 60 {
-            let talk = lang == .zh
-                ? "成交！\(responder.name) 很喜欢这份互利方案，合作愉快！"
-                : "Deal! \(responder.name) loves this trade — pleasure doing business!"
-            let reason = lang == .zh
-                ? "评估收到价值 $\(Int(incomingValue)) vs 付出 $\(Int(outgoingValue))，划算成交。"
-                : "Received value ($\(Int(incomingValue))) matches or beats given ($\(Int(outgoingValue)))."
-            return TradeResponse(verdict: .accept, tableTalk: talk, reasoning: reason, counterProposal: nil, usedLLM: false)
+            let talk = lang == .zh ? "成交！\(responder.name) 很喜欢这份互利方案，合作愉快！" : "Deal! \(responder.name) loves this trade!"
+            return TradeResponse(verdict: .accept, tableTalk: talk, reasoning: "Value received ($\(Int(incomingValue))) beats given ($\(Int(outgoingValue))).", counterProposal: nil, usedLLM: false)
         }
 
-        // If reasonably close (0.68...0.96), propose a counter-offer asking for extra cash!
         if ratio >= 0.65 && outgoingValue > incomingValue {
             let gap = Int(ceil((outgoingValue - incomingValue) / 10.0)) * 10
             let proposerCash = engine.players[proposerId].cash
@@ -441,32 +541,19 @@ public enum LocalStrategyAgent {
             if newCashOffer > proposal.offeredCash && newCashOffer <= proposerCash {
                 var counter = proposal
                 counter.offeredCash = newCashOffer
-                let talk = lang == .zh
-                    ? "差一点点哦！如果你愿意把现金加到 $\(newCashOffer)，我就立刻签字！"
-                    : "So close! Bump the cash offer to $\(newCashOffer) and we have a deal!"
-                let reason = lang == .zh
-                    ? "原方案估值缺口约 $\(gap)，提出加价还价。"
-                    : "Original offer short by ~$\(gap); countered with adjusted cash."
-                return TradeResponse(verdict: .counter, tableTalk: talk, reasoning: reason, counterProposal: counter, usedLLM: false)
+                let talk = lang == .zh ? "差一点点哦！现金加到 $\(newCashOffer) 我就立刻签字！" : "So close! Bump cash to $\(newCashOffer) and it's a deal!"
+                return TradeResponse(verdict: .counter, tableTalk: talk, reasoning: "Countered for $\(gap) gap.", counterProposal: counter, usedLLM: false)
             }
         }
 
-        let talk = lang == .zh
-            ? "唔…这笔交易我有点吃亏呢，不如加点筹码再聊？"
-            : "Hmm, that's a bit too steep for me! Sweeten the offer and let's talk."
-        let reason = lang == .zh
-            ? "收到价值 $\(Int(incomingValue)) 明显低于付出价值 $\(Int(outgoingValue))。"
-            : "Incoming value ($\(Int(incomingValue))) is too low vs outgoing ($\(Int(outgoingValue)))."
-        return TradeResponse(verdict: .decline, tableTalk: talk, reasoning: reason, counterProposal: nil, usedLLM: false)
+        let talk = lang == .zh ? "唔…这笔交易我有点吃亏呢，不如加点筹码再聊？" : "Hmm, a bit steep for me — sweeten the offer!"
+        return TradeResponse(verdict: .decline, tableTalk: talk, reasoning: "Incoming ($\(Int(incomingValue))) < Outgoing ($\(Int(outgoingValue))).", counterProposal: nil, usedLLM: false)
     }
-
-    // MARK: - Proactive AI Trade Idea (Optional Monopoly Swap)
 
     public static func craftProactiveTradeProposal(from playerId: Int, in engine: GameEngine) -> TradeProposal? {
         let p = engine.players[playerId]
         guard p.cash >= 280 else { return nil }
 
-        // Look for any color group where AI is missing exactly 1 tile owned by a rival (unimproved)
         for group in ColorGroup.allCases {
             let ids = BoardDefinition.tileIds(in: group)
             let myIds = ids.filter { engine.ownership[$0]?.ownerId == playerId }
@@ -483,16 +570,8 @@ public enum LocalStrategyAgent {
             let msg = engine.language == .zh
                 ? "我正差【\(tile.name.zh)】凑齐色组，出价 $\(cashBid) 收购怎么样？"
                 : "I just need \(tile.name.en) to complete my set — how about $\(cashBid)?"
-            let proposal = TradeProposal(
-                fromPlayerId: playerId,
-                toPlayerId: rivalOwner,
-                offeredCash: cashBid,
-                requestedTileIds: [missingId],
-                message: msg
-            )
-            if engine.validateTrade(proposal) {
-                return proposal
-            }
+            let proposal = TradeProposal(fromPlayerId: playerId, toPlayerId: rivalOwner, offeredCash: cashBid, requestedTileIds: [missingId], message: msg)
+            if engine.validateTrade(proposal) { return proposal }
         }
         return nil
     }

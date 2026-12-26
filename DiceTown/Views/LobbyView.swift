@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Cheerful cartoon hand-drawn match setup lobby supporting presets, 2–4 customizable seats,
-/// toggleable Richman Strategy Cards mode, and optional per-seat BYO LLM Agent configuration.
+/// Cheerful cartoon hand-drawn match setup lobby supporting Classic Monopoly vs Richman 4 Fun HD Mode,
+/// Playground Mini-Games shortcut, customizable 2–4 seats, and optional per-seat BYO LLM setup.
 public struct LobbyView: View {
     @EnvironmentObject var engine: GameEngine
 
@@ -10,6 +10,7 @@ public struct LobbyView: View {
     @State private var draftConfig: GameConfig = GameConfig()
     @State private var editingLLMSeatIndex: Int? = nil
     @State private var showingRules: Bool = false
+    @State private var showingPlayground: Bool = false
 
     public init() {}
 
@@ -23,8 +24,9 @@ public struct LobbyView: View {
             .ignoresSafeArea()
 
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(spacing: 18) {
                     headerBanner
+                    gameModePicker
                     presetSelector
                     rulesToggleStrip
                     seatsSection
@@ -38,6 +40,10 @@ public struct LobbyView: View {
         }
         .sheet(isPresented: $showingRules) {
             RulesGuideSheet()
+                .environmentObject(engine)
+        }
+        .sheet(isPresented: $showingPlayground) {
+            PlaygroundHubSheet()
                 .environmentObject(engine)
         }
         .sheet(item: llmSeatBinding) { wrapper in
@@ -71,12 +77,12 @@ public struct LobbyView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(lang == .zh ? "骰子小镇 · DiceTown" : "DiceTown · Cartoon Monopoly")
-                    .font(.system(size: 30, weight: .black, design: .rounded))
+                Text(lang == .zh ? "骰子小镇 · DiceTown" : "DiceTown · Cartoon Richman")
+                    .font(.system(size: 28, weight: .black, design: .rounded))
                     .foregroundStyle(CartoonPalette.ink)
                 Text(lang == .zh
-                     ? "手绘卡通大富翁 · 40格经典地产 + 策略道具卡 + AI 自由交易谈判"
-                     : "Hand-drawn 40-tile Monopoly + Richman Strategy Cards + Multi-Persona AI & Trading")
+                     ? "手绘卡通大富翁 · 欢乐 4 Fun 模式（神明/股市/卡片屋/小游戏）+ 经典地产模式"
+                     : "Cartoon Tabletop · Richman 4 Fun HD (Spirits/Stocks/Card Shop/Mini-Games) + Classic Monopoly")
                     .font(.system(.subheadline, design: .rounded).weight(.bold))
                     .foregroundStyle(CartoonPalette.inkSoft)
             }
@@ -86,9 +92,17 @@ public struct LobbyView: View {
             HStack(spacing: 8) {
                 Button {
                     engine.playEffect(.popTap)
+                    showingPlayground = true
+                } label: {
+                    Label(lang == .zh ? "游乐场" : "Playground", systemImage: "gamecontroller.fill")
+                }
+                .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.berry))
+
+                Button {
+                    engine.playEffect(.popTap)
                     showingRules = true
                 } label: {
-                    Label(lang == .zh ? "玩法百科" : "Rules", systemImage: "book.fill")
+                    Label(lang == .zh ? "百科" : "Rules", systemImage: "book.fill")
                 }
                 .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky))
 
@@ -106,10 +120,65 @@ public struct LobbyView: View {
         .cartoonCard(fill: .white, cornerRadius: 24, strokeWidth: 2.6, shadowOffset: 5)
     }
 
+    private var gameModePicker: some View {
+        let lang = engine.language
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(lang == .zh ? "1. 选择大富翁版本模式" : "1. Choose Game Edition")
+                .font(.system(.headline, design: .rounded).weight(.black))
+                .foregroundStyle(CartoonPalette.ink)
+
+            HStack(spacing: 12) {
+                ForEach(GameMode.allCases) { mode in
+                    let active = draftConfig.gameMode == mode
+                    Button {
+                        engine.playEffect(.popTap)
+                        draftConfig.gameMode = mode
+                        if mode == .richmanFunHD {
+                            draftConfig.strategyCardsEnabled = true
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(mode.badge)
+                                    .font(.system(size: 10.5, weight: .black, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .background(Capsule().fill(mode == .richmanFunHD ? CartoonPalette.coral : CartoonPalette.sky))
+                                Spacer()
+                                if active {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.title3)
+                                        .foregroundStyle(CartoonPalette.mint)
+                                }
+                            }
+                            Text(mode.title.text(lang))
+                                .font(.system(.title3, design: .rounded).weight(.black))
+                                .foregroundStyle(CartoonPalette.ink)
+                            Text(mode.subtitle.text(lang))
+                                .font(.system(.caption, design: .rounded).weight(.bold))
+                                .foregroundStyle(CartoonPalette.inkSoft)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .cartoonCard(
+                            fill: active ? (mode == .richmanFunHD ? Color(hex: "#FFF1F5") : Color(hex: "#EFF6FF")) : .white,
+                            cornerRadius: 18,
+                            strokeWidth: active ? 2.8 : 1.8,
+                            shadowOffset: active ? 4 : 2
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     private var presetSelector: some View {
         let lang = engine.language
         return VStack(alignment: .leading, spacing: 10) {
-            Text(lang == .zh ? "1. 选择对战模式" : "1. Choose Match Preset")
+            Text(lang == .zh ? "2. 选择对战人数与方式" : "2. Choose Match Preset")
                 .font(.system(.headline, design: .rounded).weight(.black))
                 .foregroundStyle(CartoonPalette.ink)
 
@@ -129,8 +198,7 @@ public struct LobbyView: View {
                                     .foregroundStyle(CartoonPalette.ink)
                                 Spacer()
                                 if active {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(CartoonPalette.mint)
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(CartoonPalette.mint)
                                 }
                             }
                             Text(preset.subtitle.text(lang))
@@ -165,18 +233,20 @@ public struct LobbyView: View {
     private var rulesToggleStrip: some View {
         let lang = engine.language
         return VStack(alignment: .leading, spacing: 10) {
-            Text(lang == .zh ? "2. 玩法开关" : "2. Tabletop Rules")
+            Text(lang == .zh ? "3. 玩法参数" : "3. Tabletop Rules")
                 .font(.system(.headline, design: .rounded).weight(.black))
                 .foregroundStyle(CartoonPalette.ink)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
-                toggleTile(
-                    emoji: "🎴",
-                    title: lang == .zh ? "策略道具卡模式（推荐）" : "Strategy Cards Mode (Richman)",
-                    subtitle: lang == .zh ? "开启遥控骰子、路障、均富卡、免租护盾、财神附身" : "Remote Dice, Roadblocks, Equalize Cash, Rent Shield & Fortune Sprite",
-                    isOn: $draftConfig.strategyCardsEnabled,
-                    tint: Color(hex: "#FFF0F6")
-                )
+                if !draftConfig.isRichmanFunHD {
+                    toggleTile(
+                        emoji: "🎴",
+                        title: lang == .zh ? "策略道具卡模式" : "Strategy Cards Mode",
+                        subtitle: lang == .zh ? "开启遥控骰子、路障、均富卡、免租护盾" : "Remote Dice, Roadblocks, Equalize Cash & Rent Shield",
+                        isOn: $draftConfig.strategyCardsEnabled,
+                        tint: Color(hex: "#FFF0F6")
+                    )
+                }
 
                 toggleTile(
                     emoji: "⛲️",
@@ -186,13 +256,14 @@ public struct LobbyView: View {
                     tint: Color(hex: "#ECFDF5")
                 )
 
-                // Starting Cash selector
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("💰 \(lang == .zh ? "初始资金" : "Starting Cash")")
+                        Text("💰 \(lang == .zh ? "初始现金" : "Starting Cash")")
                             .font(.system(.subheadline, design: .rounded).weight(.black))
                             .foregroundStyle(CartoonPalette.ink)
-                        Text(lang == .zh ? "标准 $1500 或土豪局 $2500" : "Classic $1500 or Turbo $2500")
+                        Text(draftConfig.isRichmanFunHD
+                             ? (lang == .zh ? "另附 $1000 银行存款 + 60 点券" : "+$1000 Bank Deposit & 60 Point Tickets")
+                             : (lang == .zh ? "标准 $1500 或土豪局 $2500" : "Classic $1500 or Turbo $2500"))
                             .font(.system(.caption, design: .rounded).weight(.semibold))
                             .foregroundStyle(CartoonPalette.inkSoft)
                     }
@@ -216,12 +287,8 @@ public struct LobbyView: View {
             HStack(spacing: 10) {
                 Text(emoji).font(.title2)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(.subheadline, design: .rounded).weight(.black))
-                        .foregroundStyle(CartoonPalette.ink)
-                    Text(subtitle)
-                        .font(.system(.caption, design: .rounded).weight(.semibold))
-                        .foregroundStyle(CartoonPalette.inkSoft)
+                    Text(title).font(.system(.subheadline, design: .rounded).weight(.black)).foregroundStyle(CartoonPalette.ink)
+                    Text(subtitle).font(.system(.caption, design: .rounded).weight(.semibold)).foregroundStyle(CartoonPalette.inkSoft)
                 }
             }
         }
@@ -234,7 +301,7 @@ public struct LobbyView: View {
         let lang = engine.language
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(lang == .zh ? "3. 萌系大亨座位（\(seats.count) 人）" : "3. Cartoon Tycoon Seats (\(seats.count))")
+                Text(lang == .zh ? "4. 萌系大亨座位（\(seats.count) 人）" : "4. Cartoon Tycoon Seats (\(seats.count))")
                     .font(.system(.headline, design: .rounded).weight(.black))
                     .foregroundStyle(CartoonPalette.ink)
                 Spacer()
@@ -243,13 +310,7 @@ public struct LobbyView: View {
                         engine.playEffect(.popTap)
                         let used = Set(seats.map(\.persona))
                         let nextPersona = AIPersona.allCases.first(where: { !used.contains($0) }) ?? .duck
-                        seats.append(SeatSetup(
-                            id: seats.count,
-                            name: nextPersona.defaultName.text(lang),
-                            control: .localAI,
-                            persona: nextPersona,
-                            difficulty: .tactician
-                        ))
+                        seats.append(SeatSetup(id: seats.count, name: nextPersona.defaultName.text(lang), control: .localAI, persona: nextPersona, difficulty: .tactician))
                     } label: {
                         Label(lang == .zh ? "添加座位" : "Add Seat", systemImage: "plus")
                     }
@@ -270,7 +331,6 @@ public struct LobbyView: View {
         let seat = seats[index]
         return VStack(spacing: 10) {
             HStack(spacing: 10) {
-                // Tap avatar to cycle cartoon persona!
                 Button {
                     engine.playEffect(.popTap)
                     let all = AIPersona.allCases
@@ -301,8 +361,7 @@ public struct LobbyView: View {
                         engine.playEffect(.popTap)
                         seats.remove(at: index)
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(CartoonPalette.inkSoft)
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(CartoonPalette.inkSoft)
                     }
                     .buttonStyle(.plain)
                 }
@@ -328,8 +387,7 @@ public struct LobbyView: View {
                 } label: {
                     HStack {
                         Image(systemName: "sparkles")
-                        Text("\(seat.llmConfig.provider.displayName) · \(seat.llmConfig.modelName)")
-                            .lineLimit(1)
+                        Text("\(seat.llmConfig.provider.displayName) · \(seat.llmConfig.modelName)").lineLimit(1)
                         Spacer()
                         Image(systemName: "slider.horizontal.3")
                     }
@@ -353,14 +411,14 @@ public struct LobbyView: View {
             engine.startMatch(seats: seats, config: draftConfig)
         } label: {
             HStack(spacing: 10) {
-                Text("🎲")
-                    .font(.title2)
-                Text(lang == .zh ? "开启骰子小镇大富翁之旅！" : "Start DiceTown Match!")
+                Text(draftConfig.isRichmanFunHD ? "✨" : "🎲").font(.title2)
+                Text(draftConfig.isRichmanFunHD
+                     ? (lang == .zh ? "开启欢乐大富翁 4 Fun 之旅！" : "Start Richman 4 Fun HD Match!")
+                     : (lang == .zh ? "开启经典大富翁之旅！" : "Start Classic Monopoly Match!"))
                     .font(.system(size: 20, weight: .black, design: .rounded))
-                Image(systemName: "arrow.right.circle.fill")
-                    .font(.title3)
+                Image(systemName: "arrow.right.circle.fill").font(.title3)
             }
-            .frame(maxWidth: 420)
+            .frame(maxWidth: 460)
             .padding(.vertical, 6)
         }
         .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.coral, cornerRadius: 20))
