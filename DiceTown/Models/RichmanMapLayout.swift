@@ -3,105 +3,161 @@ import CoreGraphics
 
 public struct RichmanMapNode: Identifiable, Hashable, Sendable {
     public let id: Int
+    public let roadGX: Int
+    public let roadGY: Int
+    public let plotGX: Int
+    public let plotGY: Int
     public let road: CGPoint
     public let plot: CGPoint
+
+    /// Painter's-algorithm depth key along the 2:1 isometric diagonal (back-to-front).
+    public var roadDepth: Double { Double(roadGX + roadGY) }
+    public var plotDepth: Double { Double(plotGX + plotGY) }
+
+    /// Which outer edge of the road diamond faces this tile's square land plot.
+    /// 0 = bottom-left (gy+1), 1 = top-left (gx-1), 2 = top-right (gy-1), 3 = bottom-right (gx+1)
+    public var plotSide: Int {
+        if plotGY > roadGY && plotGX == roadGX { return 0 }
+        if plotGX < roadGX && plotGY == roadGY { return 1 }
+        if plotGY < roadGY && plotGX == roadGX { return 2 }
+        if plotGX > roadGX && plotGY == roadGY { return 3 }
+        return 0
+    }
 }
 
 public struct RichmanSceneryProp: Identifiable, Sendable {
     public let id: Int
-    public let kind: String // "pine", "sakura", "palm", "boat", "flower", "lamp"
+    public let kind: String // "pine", "sakura", "palm", "boat", "flower", "tower", "ferris", "lamp"
     public let position: CGPoint
+    public let depth: Double
     public let scale: CGFloat
 }
 
-/// Scenic 2.5D Isometric Island-Town layout for Richman 4 Fun HD Mode (2200 x 1540 logical canvas).
+/// Authentic Richman 4 Fun HD 2:1 Isometric Square-Grid City Island layout (2400 x 1560 canvas).
+/// Every road tile is a true 2:1 isometric square diamond arranged around a crisp 10x10 square
+/// city-block loop with 90° street corners, paired with flush edge-sharing square land plots.
 public enum RichmanMapLayout {
 
-    public static let canvasWidth: CGFloat = 2200
-    public static let canvasHeight: CGFloat = 1540
-    public static let islandCenter = CGPoint(x: 1100, y: 765)
+    public static let canvasWidth: CGFloat = 2400
+    public static let canvasHeight: CGFloat = 1560
 
-    /// 40 evenly arc-length spaced road stepping stones + inner-curb 2.5D building plots.
-    public static let nodes: [RichmanMapNode] = [
-        RichmanMapNode(id: 0,  road: CGPoint(x: 1680, y: 1080), plot: CGPoint(x: 1635, y: 1004)),
-        RichmanMapNode(id: 1,  road: CGPoint(x: 1588, y: 1135), plot: CGPoint(x: 1544, y: 1059)),
-        RichmanMapNode(id: 2,  road: CGPoint(x: 1493, y: 1187), plot: CGPoint(x: 1454, y: 1108)),
-        RichmanMapNode(id: 3,  road: CGPoint(x: 1395, y: 1230), plot: CGPoint(x: 1363, y: 1148)),
-        RichmanMapNode(id: 4,  road: CGPoint(x: 1294, y: 1266), plot: CGPoint(x: 1269, y: 1182)),
-        RichmanMapNode(id: 5,  road: CGPoint(x: 1189, y: 1292), plot: CGPoint(x: 1175, y: 1205)),
-        RichmanMapNode(id: 6,  road: CGPoint(x: 1082, y: 1301), plot: CGPoint(x: 1082, y: 1213)),
-        RichmanMapNode(id: 7,  road: CGPoint(x: 975,  y: 1291), plot: CGPoint(x: 988,  y: 1204)),
-        RichmanMapNode(id: 8,  road: CGPoint(x: 870,  y: 1269), plot: CGPoint(x: 891,  y: 1184)),
-        RichmanMapNode(id: 9,  road: CGPoint(x: 767,  y: 1239), plot: CGPoint(x: 795,  y: 1156)),
-        RichmanMapNode(id: 10, road: CGPoint(x: 667,  y: 1200), plot: CGPoint(x: 703,  y: 1120)),
-        RichmanMapNode(id: 11, road: CGPoint(x: 571,  y: 1151), plot: CGPoint(x: 614,  y: 1074)),
-        RichmanMapNode(id: 12, road: CGPoint(x: 480,  y: 1094), plot: CGPoint(x: 530,  y: 1022)),
-        RichmanMapNode(id: 13, road: CGPoint(x: 394,  y: 1029), plot: CGPoint(x: 452,  y: 963)),
-        RichmanMapNode(id: 14, road: CGPoint(x: 319,  y: 953),  plot: CGPoint(x: 390,  y: 901)),
-        RichmanMapNode(id: 15, road: CGPoint(x: 270,  y: 858),  plot: CGPoint(x: 354,  y: 832)),
-        RichmanMapNode(id: 16, road: CGPoint(x: 257,  y: 751),  plot: CGPoint(x: 344,  y: 761)),
-        RichmanMapNode(id: 17, road: CGPoint(x: 293,  y: 651),  plot: CGPoint(x: 371,  y: 693)),
-        RichmanMapNode(id: 18, road: CGPoint(x: 357,  y: 565),  plot: CGPoint(x: 423,  y: 623)),
-        RichmanMapNode(id: 19, road: CGPoint(x: 433,  y: 490),  plot: CGPoint(x: 491,  y: 557)),
-        RichmanMapNode(id: 20, road: CGPoint(x: 519,  y: 425),  plot: CGPoint(x: 568,  y: 498)),
-        RichmanMapNode(id: 21, road: CGPoint(x: 611,  y: 369),  plot: CGPoint(x: 654,  y: 446)),
-        RichmanMapNode(id: 22, road: CGPoint(x: 707,  y: 321),  plot: CGPoint(x: 743,  y: 401)),
-        RichmanMapNode(id: 23, road: CGPoint(x: 807,  y: 282),  plot: CGPoint(x: 835,  y: 365)),
-        RichmanMapNode(id: 24, road: CGPoint(x: 911,  y: 253),  plot: CGPoint(x: 930,  y: 339)),
-        RichmanMapNode(id: 25, road: CGPoint(x: 1017, y: 235),  plot: CGPoint(x: 1027, y: 322)),
-        RichmanMapNode(id: 26, road: CGPoint(x: 1124, y: 229),  plot: CGPoint(x: 1123, y: 317)),
-        RichmanMapNode(id: 27, road: CGPoint(x: 1231, y: 237),  plot: CGPoint(x: 1220, y: 324)),
-        RichmanMapNode(id: 28, road: CGPoint(x: 1337, y: 257),  plot: CGPoint(x: 1317, y: 343)),
-        RichmanMapNode(id: 29, road: CGPoint(x: 1440, y: 287),  plot: CGPoint(x: 1412, y: 370)),
-        RichmanMapNode(id: 30, road: CGPoint(x: 1540, y: 326),  plot: CGPoint(x: 1504, y: 406)),
-        RichmanMapNode(id: 31, road: CGPoint(x: 1636, y: 374),  plot: CGPoint(x: 1593, y: 451)),
-        RichmanMapNode(id: 32, road: CGPoint(x: 1727, y: 432),  plot: CGPoint(x: 1676, y: 504)),
-        RichmanMapNode(id: 33, road: CGPoint(x: 1811, y: 499),  plot: CGPoint(x: 1752, y: 564)),
-        RichmanMapNode(id: 34, road: CGPoint(x: 1886, y: 576),  plot: CGPoint(x: 1815, y: 628)),
-        RichmanMapNode(id: 35, road: CGPoint(x: 1937, y: 670),  plot: CGPoint(x: 1854, y: 698)),
-        RichmanMapNode(id: 36, road: CGPoint(x: 1954, y: 775),  plot: CGPoint(x: 1866, y: 770)),
-        RichmanMapNode(id: 37, road: CGPoint(x: 1926, y: 877),  plot: CGPoint(x: 1848, y: 836)),
-        RichmanMapNode(id: 38, road: CGPoint(x: 1857, y: 959),  plot: CGPoint(x: 1796, y: 896)),
-        RichmanMapNode(id: 39, road: CGPoint(x: 1773, y: 1026), plot: CGPoint(x: 1723, y: 953))
-    ]
+    // Classic 2:1 isometric tile dimensions (true square in isometric projection)
+    public static let tileW: CGFloat = 148
+    public static let tileH: CGFloat = 74
+    public static let halfW: CGFloat = 74
+    public static let halfH: CGFloat = 37
+
+    // Origin placed so grid center (5, 5) sits squarely at (1200, 780)
+    public static let originX: CGFloat = 1200
+    public static let originY: CGFloat = 410
+    public static let islandCenter = CGPoint(x: 1200, y: 780)
+
+    /// Converts continuous isometric grid coordinates (gx, gy) into 2D canvas screen space.
+    public static func isoPoint(gx: CGFloat, gy: CGFloat) -> CGPoint {
+        CGPoint(
+            x: originX + (gx - gy) * halfW,
+            y: originY + (gx + gy) * halfH
+        )
+    }
+
+    /// 40 crisp isometric square road tiles around the 10x10 city perimeter (0...39),
+    /// each paired with a dedicated, non-overlapping flush square building plot on the outer curb.
+    public static let nodes: [RichmanMapNode] = {
+        var result: [RichmanMapNode] = []
+        result.reserveCapacity(40)
+
+        for i in 0..<40 {
+            let rgx: Int
+            let rgy: Int
+            let pgx: Int
+            let pgy: Int
+
+            switch i {
+            case 0:
+                // South corner (START)
+                rgx = 10; rgy = 10
+                pgx = 11; pgy = 11
+            case 1...9:
+                // SW avenue going NW
+                rgx = 10 - i; rgy = 10
+                pgx = rgx;    pgy = 11
+            case 10:
+                // West corner (Town Clinic)
+                rgx = 0;  rgy = 10
+                pgx = -1; pgy = 11
+            case 11...19:
+                // NW avenue going NE
+                rgx = 0;  rgy = 10 - (i - 10)
+                pgx = -1; pgy = rgy
+            case 20:
+                // North corner (Fountain Park)
+                rgx = 0;  rgy = 0
+                pgx = -1; pgy = -1
+            case 21...29:
+                // NE avenue going SE
+                rgx = i - 20; rgy = 0
+                pgx = rgx;    pgy = -1
+            case 30:
+                // East corner (Patrol Station)
+                rgx = 10; rgy = 0
+                pgx = 11; pgy = -1
+            default:
+                // SE avenue going SW (31...39)
+                rgx = 10; rgy = i - 30
+                pgx = 11; pgy = rgy
+            }
+
+            result.append(RichmanMapNode(
+                id: i,
+                roadGX: rgx,
+                roadGY: rgy,
+                plotGX: pgx,
+                plotGY: pgy,
+                road: isoPoint(gx: CGFloat(rgx), gy: CGFloat(rgy)),
+                plot: isoPoint(gx: CGFloat(pgx), gy: CGFloat(pgy))
+            ))
+        }
+        return result
+    }()
 
     public static func node(_ id: Int) -> RichmanMapNode {
         let idx = ((id % 40) + 40) % 40
         return nodes[idx]
     }
 
-    /// Hand-placed storybook trees, blossom groves, sailboats, and park flowers around Candy Bay Island.
-    public static let sceneryProps: [RichmanSceneryProp] = [
-        // Ocean sailboats & buoys
-        RichmanSceneryProp(id: 1,  kind: "boat",   position: CGPoint(x: 210,  y: 255),  scale: 1.15),
-        RichmanSceneryProp(id: 2,  kind: "boat",   position: CGPoint(x: 1960, y: 1265), scale: 1.25),
-        RichmanSceneryProp(id: 3,  kind: "boat",   position: CGPoint(x: 1920, y: 245),  scale: 0.95),
-        RichmanSceneryProp(id: 4,  kind: "boat",   position: CGPoint(x: 230,  y: 1280), scale: 1.05),
+    /// Richman-style city landmarks, sakura trees, pines, harbor sailboats, and park flowers.
+    public static let sceneryProps: [RichmanSceneryProp] = {
+        func make(_ id: Int, _ kind: String, _ gx: CGFloat, _ gy: CGFloat, _ scale: CGFloat = 1.0) -> RichmanSceneryProp {
+            RichmanSceneryProp(id: id, kind: kind, position: isoPoint(gx: gx, gy: gy), depth: Double(gx + gy), scale: scale)
+        }
+        return [
+            // Harbor Sailboats around the square city island
+            make(1,  "boat",   -3.4,  4.2, 1.15),
+            make(2,  "boat",   13.6,  5.5, 1.20),
+            make(3,  "boat",    4.0, -3.4, 1.00),
+            make(4,  "boat",    6.2, 13.6, 1.10),
 
-        // Central Park Blossom & Pine Groves around the Lake
-        RichmanSceneryProp(id: 10, kind: "sakura", position: CGPoint(x: 785,  y: 660),  scale: 1.2),
-        RichmanSceneryProp(id: 11, kind: "sakura", position: CGPoint(x: 865,  y: 590),  scale: 1.0),
-        RichmanSceneryProp(id: 12, kind: "sakura", position: CGPoint(x: 1380, y: 635),  scale: 1.25),
-        RichmanSceneryProp(id: 13, kind: "sakura", position: CGPoint(x: 1450, y: 715),  scale: 1.05),
-        RichmanSceneryProp(id: 14, kind: "pine",   position: CGPoint(x: 760,  y: 845),  scale: 1.15),
-        RichmanSceneryProp(id: 15, kind: "pine",   position: CGPoint(x: 840,  y: 910),  scale: 1.0),
-        RichmanSceneryProp(id: 16, kind: "pine",   position: CGPoint(x: 1390, y: 875),  scale: 1.2),
-        RichmanSceneryProp(id: 17, kind: "pine",   position: CGPoint(x: 1295, y: 940),  scale: 1.0),
-        RichmanSceneryProp(id: 18, kind: "pine",   position: CGPoint(x: 1085, y: 530),  scale: 1.1),
-        RichmanSceneryProp(id: 19, kind: "sakura", position: CGPoint(x: 1175, y: 540),  scale: 0.95),
+            // Iconic City Park Landmarks inside the central 9x9 square plaza
+            make(10, "ferris",  2.6,  2.5, 1.18),
+            make(11, "tower",   7.4,  2.4, 1.18),
 
-        // Coastal palm trees near beaches
-        RichmanSceneryProp(id: 20, kind: "palm",   position: CGPoint(x: 110,  y: 780),  scale: 1.15),
-        RichmanSceneryProp(id: 21, kind: "palm",   position: CGPoint(x: 170,  y: 995),  scale: 1.05),
-        RichmanSceneryProp(id: 22, kind: "palm",   position: CGPoint(x: 1650, y: 1245), scale: 1.15),
-        RichmanSceneryProp(id: 23, kind: "palm",   position: CGPoint(x: 2065, y: 720),  scale: 1.1),
-        RichmanSceneryProp(id: 24, kind: "palm",   position: CGPoint(x: 980,  y: 1415), scale: 1.1),
-        RichmanSceneryProp(id: 25, kind: "palm",   position: CGPoint(x: 1120, y: 110),  scale: 1.05),
+            // Sakura Cherry-Blossom & Pine Groves framing the central park & koi pond
+            make(20, "sakura",  2.0,  4.2, 1.12),
+            make(21, "sakura",  3.2,  1.8, 1.02),
+            make(22, "sakura",  8.1,  3.7, 1.15),
+            make(23, "sakura",  6.4,  1.9, 1.00),
+            make(24, "sakura",  7.9,  7.5, 1.10),
+            make(25, "pine",    2.2,  7.8, 1.15),
+            make(26, "pine",    3.4,  8.3, 1.02),
+            make(27, "pine",    6.8,  8.2, 1.12),
+            make(28, "pine",    8.3,  6.1, 1.05),
+            make(29, "pine",    1.8,  6.0, 1.05),
 
-        // Park flower patches
-        RichmanSceneryProp(id: 30, kind: "flower", position: CGPoint(x: 925,  y: 890),  scale: 1.0),
-        RichmanSceneryProp(id: 31, kind: "flower", position: CGPoint(x: 1245, y: 880),  scale: 1.0),
-        RichmanSceneryProp(id: 32, kind: "flower", position: CGPoint(x: 960,  y: 600),  scale: 1.0),
-        RichmanSceneryProp(id: 33, kind: "flower", position: CGPoint(x: 1280, y: 605),  scale: 1.0)
-    ]
+            // Park Flowerbeds
+            make(40, "flower",  4.2,  3.5, 1.00),
+            make(41, "flower",  6.0,  3.6, 1.00),
+            make(42, "flower",  6.5,  6.2, 1.00),
+            make(43, "flower",  3.6,  6.8, 1.00)
+        ]
+    }()
 }

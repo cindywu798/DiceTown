@@ -64,22 +64,22 @@ public final class GameEngine: ObservableObject {
         switch preset {
         case .soloVs3AI:
             return [
-                SeatSetup(id: 0, name: language == .zh ? "你（柴犬船长）" : "You (Shiba)", control: .human, persona: .shiba, difficulty: .tactician),
+                SeatSetup(id: 0, name: language == .zh ? "你（糖小美）" : "You (Sunny Mei)", control: .human, persona: .shiba, difficulty: .tactician),
                 SeatSetup(id: 1, name: AIPersona.mochi.defaultName.text(language), control: .localAI, persona: .mochi, difficulty: .tactician),
                 SeatSetup(id: 2, name: AIPersona.bunny.defaultName.text(language), control: .localAI, persona: .bunny, difficulty: .tactician),
                 SeatSetup(id: 3, name: AIPersona.fox.defaultName.text(language), control: .localAI, persona: .fox, difficulty: .master)
             ]
         case .quickDuel:
             return [
-                SeatSetup(id: 0, name: language == .zh ? "你（柴犬船长）" : "You (Shiba)", control: .human, persona: .shiba, difficulty: .tactician),
+                SeatSetup(id: 0, name: language == .zh ? "你（糖小美）" : "You (Sunny Mei)", control: .human, persona: .shiba, difficulty: .tactician),
                 SeatSetup(id: 1, name: AIPersona.panda.defaultName.text(language), control: .localAI, persona: .panda, difficulty: .tactician),
                 SeatSetup(id: 2, name: AIPersona.duck.defaultName.text(language), control: .localAI, persona: .duck, difficulty: .tactician)
             ]
         case .passAndPlay:
             return [
-                SeatSetup(id: 0, name: language == .zh ? "玩家 1 · 柴犬" : "Player 1 · Shiba", control: .human, persona: .shiba),
-                SeatSetup(id: 1, name: language == .zh ? "玩家 2 · 糯米猫" : "Player 2 · Mochi", control: .human, persona: .mochi),
-                SeatSetup(id: 2, name: language == .zh ? "玩家 3 · 蜜糖兔" : "Player 3 · Bunny", control: .human, persona: .bunny),
+                SeatSetup(id: 0, name: language == .zh ? "玩家 1 · 糖小美" : "Player 1 · Mei", control: .human, persona: .shiba),
+                SeatSetup(id: 1, name: language == .zh ? "玩家 2 · 阿土叔" : "Player 2 · Uncle Tu", control: .human, persona: .mochi),
+                SeatSetup(id: 2, name: language == .zh ? "玩家 3 · 珠夫人" : "Player 3 · Lady Gold", control: .human, persona: .bunny),
                 SeatSetup(id: 3, name: AIPersona.panda.defaultName.text(language), control: .localAI, persona: .panda, difficulty: .tactician)
             ]
         case .allAIArena:
@@ -565,18 +565,27 @@ public final class GameEngine: ObservableObject {
         }
     }
 
-    public func completeMiniGame(ticketsEarned: Int) {
+    public func completeMiniGame(ticketsEarned: Int, wasSkipped: Bool = false) {
         guard case .miniGame(let game) = phase else { return }
         let pid = currentPlayerIndex
         let reward = max(5, ticketsEarned)
         players[pid].pointTickets += reward
-        playEffect(.victoryFanfare)
-        let msg = language == .zh
-            ? "🕹️ \(players[pid].name) 在【\(game.title.zh)】赢取 +\(reward) 点券！"
-            : "🕹️ \(players[pid].name) won +\(reward) Point Tickets in \(game.title.en)!"
+        playEffect(wasSkipped ? .coinChime : .victoryFanfare)
+        let msg: String
+        if wasSkipped {
+            msg = language == .zh
+                ? "⏭️ \(players[pid].name) 跳过【\(game.title.zh)】，幸运随机获得 +\(reward) 点券！"
+                : "⏭️ \(players[pid].name) skipped \(game.title.en) and rolled +\(reward) random Point Tickets!"
+            showToast(language == .zh ? "跳过随机 +\(reward) 🎫" : "Skip +\(reward) 🎫", emoji: "⏭️", accentHex: game.accentHex)
+            speakVoice(language == .zh ? "跳过小游戏，手气不错拿到\(reward)点券！" : "Skipped and rolled \(reward) point tickets!", persona: players[pid].persona)
+        } else {
+            msg = language == .zh
+                ? "🕹️ \(players[pid].name) 在【\(game.title.zh)】赢取 +\(reward) 点券！"
+                : "🕹️ \(players[pid].name) won +\(reward) Point Tickets in \(game.title.en)!"
+            showToast("+\(reward) 🎫", emoji: game.emoji, accentHex: game.accentHex)
+            speakVoice(language == .zh ? "太好玩啦，赢到\(reward)点券！" : "Woohoo! Won \(reward) point tickets!", persona: players[pid].persona)
+        }
         appendSystemLog(msg)
-        showToast("+\(reward) 🎫", emoji: game.emoji, accentHex: game.accentHex)
-        speakVoice(language == .zh ? "太好玩啦，赢到\(reward)点券！" : "Woohoo! Won \(reward) point tickets!", persona: players[pid].persona)
         finishLandingStep()
     }
 

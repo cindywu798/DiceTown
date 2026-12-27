@@ -165,8 +165,9 @@ public struct Richman4FunSceneView: View {
 
             ZStack {
                 RichmanIslandBackdropView()
+                    .zIndex(-100)
 
-                // 40 2.5D Roadside Buildings (rendered before road stones/pawns for clean depth)
+                // 40 2:1 Isometric Square Land Plots & Growing 3D Buildings (depth-sorted back-to-front!)
                 ForEach(RichmanMapLayout.nodes) { node in
                     let tile = BoardDefinition.tile(node.id)
                     let prop = engine.ownership[node.id]
@@ -178,19 +179,21 @@ public struct Richman4FunSceneView: View {
                         language: engine.language
                     )
                     .position(node.plot)
+                    .zIndex(node.plotDepth * 10 + 3)
                     .onTapGesture {
                         engine.playEffect(.popTap)
                         engine.selectedTileId = node.id
                     }
                 }
 
-                // 40 Winding Road Stepping Stones (+ Spirits, Roadblocks & Time Bombs)
+                // 40 2:1 Isometric Square Stone Road Slabs (+ Spirits, Roadblocks & Time Bombs)
                 ForEach(RichmanMapLayout.nodes) { node in
                     let tile = BoardDefinition.tile(node.id)
                     let prop = engine.ownership[node.id]
                     let ownerPersona = prop.flatMap { engine.players.indices.contains($0.ownerId) ? engine.players[$0.ownerId].persona : nil }
                     RichmanRoadTileView(
                         tile: tile,
+                        plotSide: node.plotSide,
                         ownership: prop,
                         ownerPersona: ownerPersona,
                         hasRoadblock: engine.roadblocks.contains(node.id),
@@ -200,13 +203,14 @@ public struct Richman4FunSceneView: View {
                         language: engine.language
                     )
                     .position(node.road)
+                    .zIndex(node.roadDepth * 10 + 1)
                     .onTapGesture {
                         engine.playEffect(.popTap)
                         engine.selectedTileId = node.id
                     }
                 }
 
-                // Standing Cartoon Pawns on the Winding Avenue
+                // Standing 3D Chibi Characters on the Square Road Slabs
                 standingPawnsLayer
             }
             .frame(width: mapW, height: mapH)
@@ -241,46 +245,47 @@ public struct Richman4FunSceneView: View {
         let grouped = Dictionary(grouping: active, by: \.position)
 
         ForEach(active) { player in
-            let roadPt = RichmanMapLayout.node(player.position).road
+            let node = RichmanMapLayout.node(player.position)
+            let roadPt = node.road
             let peers = grouped[player.position] ?? [player]
             let idx = peers.firstIndex(where: { $0.id == player.id }) ?? 0
-            let spread: CGFloat = peers.count > 1 ? 22 : 0
+            let spread: CGFloat = peers.count > 1 ? 24 : 0
             let dx: CGFloat = peers.count > 1 ? (idx % 2 == 0 ? -spread : spread) : 0
-            let dy: CGFloat = peers.count > 2 ? (idx < 2 ? -spread * 0.6 : spread * 0.6) : 0
+            let dy: CGFloat = peers.count > 2 ? (idx < 2 ? -spread * 0.5 : spread * 0.5) : 0
             let isTurn = player.id == engine.currentPlayerIndex
 
             ZStack(alignment: .bottom) {
-                // Ground shadow
+                // Ground shadow on the square road tile
                 Ellipse()
-                    .fill(.black.opacity(0.28))
-                    .frame(width: 44, height: 15)
+                    .fill(.black.opacity(0.32))
+                    .frame(width: 46, height: 16)
                     .offset(y: 4)
 
                 VStack(spacing: 0) {
                     if isTurn {
                         Text("▼")
-                            .font(.system(size: 13, weight: .black))
+                            .font(.system(size: 14, weight: .black))
                             .foregroundStyle(CartoonPalette.sunny)
-                            .shadow(color: CartoonPalette.ink, radius: 1)
+                            .shadow(color: CartoonPalette.ink, radius: 1.5)
                     }
                     ZStack {
-                        CartoonAvatarView(persona: player.persona, size: isTurn ? 56 : 46, ringColor: Color(hex: player.persona.accentHex))
+                        CartoonAvatarView(persona: player.persona, size: isTurn ? 60 : 50, ringColor: Color(hex: player.persona.accentHex))
                         if let spirit = player.attachedSpirit {
                             Text(spirit.kind.emoji)
                                 .font(.system(size: 20))
                                 .padding(2)
                                 .background(Circle().fill(.white))
                                 .overlay(Circle().stroke(Color(hex: spirit.kind.accentHex), lineWidth: 2))
-                                .offset(x: 24, y: -22)
+                                .offset(x: 26, y: -24)
                         } else if player.hasRentShield {
-                            Text("🛡️").font(.system(size: 18)).offset(x: 22, y: -20)
+                            Text("🛡️").font(.system(size: 18)).offset(x: 24, y: -22)
                         }
                     }
                 }
-                .offset(y: -14)
+                .offset(y: -16)
             }
             .position(x: roadPt.x + dx, y: roadPt.y + dy)
-            .zIndex(isTurn ? 30 : 20)
+            .zIndex(node.roadDepth * 10 + (isTurn ? 8 : 6))
             .animation(.spring(response: 0.24, dampingFraction: 0.72), value: player.position)
             .allowsHitTesting(false)
         }

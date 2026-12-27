@@ -331,7 +331,7 @@ public enum MiniGameKind: String, Codable, CaseIterable, Identifiable, Hashable,
         switch self {
         case .coinCatch:    return LocalizedText("拖动小篮子接金币钻石，避开炸弹赢点券！", "Slide your basket to catch gold coins & dodge bombs!")
         case .spiritPop:    return LocalizedText("快手点击冒出的福神财神，别点到小衰神！", "Tap popping Wealth & Blessing spirits fast, skip bad imps!")
-        case .hidingRabbit: return LocalizedText("盯紧飞速互换的三顶草帽，找出藏着胡萝卜的兔兔！", "Track the shuffling straw hats to find Lady Bunny's prize!")
+        case .hidingRabbit: return LocalizedText("盯紧飞速互换的三顶草帽，找出藏着胡萝卜的小兔兔！", "Track the shuffling straw hats to find the hidden bunny's prize!")
         }
     }
 
@@ -568,23 +568,23 @@ public enum AIPersona: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var defaultName: LocalizedText {
         switch self {
-        case .shiba: return LocalizedText("柴犬船长", "Captain Shiba")
-        case .mochi: return LocalizedText("糯米猫", "Mochi Cat")
-        case .bunny: return LocalizedText("蜜糖兔", "Lady Bunny")
-        case .fox:   return LocalizedText("狐狸教授", "Prof. Fox")
-        case .panda: return LocalizedText("熊猫大厨", "Chef Panda")
-        case .duck:  return LocalizedText("鸭鸭老板", "Boss Duck")
+        case .shiba: return LocalizedText("糖小美", "Sunny Mei")
+        case .mochi: return LocalizedText("阿土叔", "Uncle Tu")
+        case .bunny: return LocalizedText("珠夫人", "Lady Gold")
+        case .fox:   return LocalizedText("萨隆王子", "Prince Salon")
+        case .panda: return LocalizedText("金宝宝", "Baby Bao")
+        case .duck:  return LocalizedText("忍丸子", "Ninja Maru")
         }
     }
 
     public var tagline: LocalizedText {
         switch self {
-        case .shiba: return LocalizedText("热血买地王 · 爱抢交通线", "Bold buyer · Loves transit")
-        case .mochi: return LocalizedText("精明小财迷 · 炒股留现金", "Shrewd banker · Stock pro")
-        case .bunny: return LocalizedText("温柔谈判家 · 善用护盾交易", "Friendly diplomat · Trade lover")
-        case .fox:   return LocalizedText("概率大师 · 专攻高回报色组", "Math whiz · Orange/Red ROI")
-        case .panda: return LocalizedText("道具鬼才 · 炸弹均富乱斗王", "Card trickster · Chaos lover")
-        case .duck:  return LocalizedText("豪宅大亨 · 冲刺商业大酒店", "Luxury tycoon · Landmark king")
+        case .shiba: return LocalizedText("元气小财神 · 爱抢旺铺好地段", "Cheerful buyer · Loves prime lots")
+        case .mochi: return LocalizedText("憨厚地主伯 · 稳健存钱盖大楼", "Kind farmer · Steady builder")
+        case .bunny: return LocalizedText("摩登贵妇人 · 炒股收租一把手", "Glamorous tycoon · Stock & rent pro")
+        case .fox:   return LocalizedText("豪爽石油王 · 拍卖加价不手软", "Bold prince · Auction & landmark fan")
+        case .panda: return LocalizedText("萌娃小锦鲤 · 道具卡片运气爆棚", "Lucky toddler · Card & spirit star")
+        case .duck:  return LocalizedText("疾风小忍者 · 路障炸弹战术奇才", "Swift ninja · Trap & speed master")
         }
     }
 
@@ -594,20 +594,20 @@ public enum AIPersona: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var tokenEmoji: String {
         switch self {
-        case .shiba: return "🐕"
-        case .mochi: return "🐱"
-        case .bunny: return "🐰"
-        case .fox:   return "🦊"
-        case .panda: return "🐼"
-        case .duck:  return "🦆"
+        case .shiba: return "🎀"
+        case .mochi: return "👒"
+        case .bunny: return "💎"
+        case .fox:   return "👳"
+        case .panda: return "🍼"
+        case .duck:  return "🥷"
         }
     }
 
     public var accentHex: String {
         switch self {
-        case .shiba: return "#F95A5A"
+        case .shiba: return "#F43F5E"
         case .mochi: return "#2BB88E"
-        case .bunny: return "#F472B6"
+        case .bunny: return "#EC4899"
         case .fox:   return "#6366F1"
         case .panda: return "#F59E0B"
         case .duck:  return "#06B6D4"
@@ -616,22 +616,22 @@ public enum AIPersona: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var voicePitch: Float {
         switch self {
-        case .shiba: return 1.12
-        case .mochi: return 1.28
-        case .bunny: return 1.38
-        case .fox:   return 0.94
-        case .panda: return 0.86
-        case .duck:  return 1.22
+        case .shiba: return 1.32
+        case .mochi: return 0.90
+        case .bunny: return 1.18
+        case .fox:   return 0.96
+        case .panda: return 1.48
+        case .duck:  return 1.20
         }
     }
 
     public var voiceRate: Float {
         switch self {
         case .shiba: return 0.54
-        case .mochi: return 0.52
-        case .bunny: return 0.50
+        case .mochi: return 0.49
+        case .bunny: return 0.51
         case .fox:   return 0.51
-        case .panda: return 0.48
+        case .panda: return 0.54
         case .duck:  return 0.55
         }
     }
@@ -639,50 +639,50 @@ public enum AIPersona: String, Codable, CaseIterable, Identifiable, Sendable {
     public var preferredGroups: [ColorGroup] {
         switch self {
         case .shiba: return [.orange, .red]
-        case .mochi: return [.lightBlue, .brown, .pink]
-        case .bunny: return [.pink, .lightBlue, .yellow]
-        case .fox:   return [.orange, .red, .lightBlue]
-        case .panda: return [.yellow, .orange, .green]
-        case .duck:  return [.darkBlue, .green, .red]
+        case .mochi: return [.lightBlue, .brown, .green]
+        case .bunny: return [.pink, .darkBlue, .yellow]
+        case .fox:   return [.darkBlue, .red, .orange]
+        case .panda: return [.yellow, .pink, .lightBlue]
+        case .duck:  return [.green, .orange, .red]
         }
     }
 
     public var cashReserveTarget: Int {
         switch self {
-        case .shiba: return 140
-        case .mochi: return 320
-        case .bunny: return 220
-        case .fox:   return 200
-        case .panda: return 160
-        case .duck:  return 180
+        case .shiba: return 150
+        case .mochi: return 300
+        case .bunny: return 240
+        case .fox:   return 170
+        case .panda: return 180
+        case .duck:  return 160
         }
     }
 
     public var tradeGenerosity: Double {
         switch self {
-        case .shiba: return 1.00
-        case .mochi: return 0.90
-        case .bunny: return 1.12
-        case .fox:   return 0.94
-        case .panda: return 1.05
-        case .duck:  return 0.96
+        case .shiba: return 1.05
+        case .mochi: return 1.08
+        case .bunny: return 0.90
+        case .fox:   return 0.95
+        case .panda: return 1.10
+        case .duck:  return 0.94
         }
     }
 
     public var defaultLLMSystemPrompt: String {
         switch self {
         case .shiba:
-            return "You are Captain Shiba, an energetic, cheerful cartoon Shiba Inu tycoon in DiceTown. You love fast land grabs, transit lines, and bold auctions. Speak playfully with upbeat maritime puns."
+            return "You are Sunny Mei, a cheerful twin-bun chibi girl in DiceTown Richman 4 Fun HD. You are energetic, warm, and love grabbing sunny prime streets and cheering on everyone."
         case .mochi:
-            return "You are Mochi Cat, a clever, cozy calico banker in DiceTown. You protect your cash reserves, love town stock trading, and bargain sharply. Speak warmly with cat charm."
+            return "You are Uncle Tu, a kindhearted straw-hat farmer tycoon in DiceTown Richman 4 Fun HD. You value honest land building, bank savings, and friendly hometown warmth."
         case .bunny:
-            return "You are Lady Bunny, a kind, diplomatic lop-eared bunny in DiceTown. You love win-win color-set trades, cozy cottages, and bubbling Rent Shields. Speak politely and cheerfully."
+            return "You are Lady Gold, a glamorous pearl-wearing socialite in DiceTown Richman 4 Fun HD. You excel at stock trading, luxury landmarks, and witty billionaire banter."
         case .fox:
-            return "You are Professor Fox, a sharp bespectacled probability scholar in DiceTown. You prioritize Orange/Red/Mint ROI districts and racing to 3 houses. Speak wittily with crisp mathematical flair."
+            return "You are Prince Salon, a jolly jeweled-turban desert prince in DiceTown Richman 4 Fun HD. You bid boldly in auctions and dream of golden skyscrapers."
         case .panda:
-            return "You are Chef Panda, a joyful foodie trickster in DiceTown. You adore playful Strategy Cards like Roadblocks, Time Bombs, Remote Dice, and Equalize Cash comebacks. Speak enthusiastically with culinary puns."
+            return "You are Baby Bao, a super cute lucky toddler in DiceTown Richman 4 Fun HD. You giggle joyfully and pull off playful surprises with Fortune Spirits and Strategy Cards."
         case .duck:
-            return "You are Boss Duck, a flamboyant monocled duckling tycoon in DiceTown. You dream of luxury Shopping Malls and Resort Hotels on Emerald Park and Starlight Crest. Speak boldly with comic tycoon swagger."
+            return "You are Ninja Maru, a swift red-scarf chibi ninja in DiceTown Richman 4 Fun HD. You love clever Roadblocks, Remote Dice combos, and lightning-fast comebacks."
         }
     }
 }

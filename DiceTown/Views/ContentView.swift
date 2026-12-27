@@ -68,10 +68,14 @@ public struct ContentView: View {
             StrategyCardUseSheet(card: card)
                 .environmentObject(engine)
         }
-        .sheet(item: $activeMiniGame) { game in
-            MiniGameModalView(game: game, isPracticeMode: false) { earned in
+        .sheet(item: $activeMiniGame, onDismiss: {
+            if case .miniGame = engine.phase {
+                engine.completeMiniGame(ticketsEarned: Int.random(in: 20...65), wasSkipped: true)
+            }
+        }) { game in
+            MiniGameModalView(game: game, isPracticeMode: false) { earned, skipped in
                 activeMiniGame = nil
-                engine.completeMiniGame(ticketsEarned: earned)
+                engine.completeMiniGame(ticketsEarned: earned, wasSkipped: skipped)
             }
             .environmentObject(engine)
         }

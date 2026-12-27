@@ -77,7 +77,7 @@ public struct PlaygroundHubSheet: View {
                 }
             }
             .sheet(item: $activeGame) { game in
-                MiniGameModalView(game: game, isPracticeMode: true) { earned in
+                MiniGameModalView(game: game, isPracticeMode: true) { earned, _ in
                     bestScores[game] = max(bestScores[game] ?? 0, earned)
                     activeGame = nil
                 }
@@ -87,20 +87,34 @@ public struct PlaygroundHubSheet: View {
     }
 }
 
-// MARK: - Unified Mini-Game Modal Wrapper
+// MARK: - Unified Mini-Game Modal Wrapper (with 1-Tap Skip -> Random Point Tickets!)
 
 public struct MiniGameModalView: View {
     @EnvironmentObject var engine: GameEngine
     let game: MiniGameKind
     let isPracticeMode: Bool
-    let onFinish: (Int) -> Void
+    let onFinish: (Int, Bool) -> Void
 
     @State private var finishedScore: Int? = nil
+    @State private var wasSkipped: Bool = false
 
-    public init(game: MiniGameKind, isPracticeMode: Bool = false, onFinish: @escaping (Int) -> Void) {
+    public init(game: MiniGameKind, isPracticeMode: Bool = false, onFinish: @escaping (Int, Bool) -> Void) {
         self.game = game
         self.isPracticeMode = isPracticeMode
         self.onFinish = onFinish
+    }
+
+    private func triggerRandomSkip() {
+        guard finishedScore == nil else { return }
+        let randomTickets = Int.random(in: 20...65)
+        engine.playEffect(.coinChime)
+        wasSkipped = true
+        if isPracticeMode {
+            finishedScore = randomTickets
+        } else {
+            // Instantly close & award random tickets right back on the board!
+            onFinish(randomTickets, true)
+        }
     }
 
     public var body: some View {
@@ -116,15 +130,17 @@ public struct MiniGameModalView: View {
 
                 if let finalTickets = finishedScore {
                     VStack(spacing: 16) {
-                        Text("🎉🎫✨").font(.system(size: 52))
-                        Text(lang == .zh ? "挑战完成！" : "Mini-Game Complete!")
+                        Text(wasSkipped ? "⏭️🎲🎫" : "🎉🎫✨").font(.system(size: 52))
+                        Text(wasSkipped
+                             ? (lang == .zh ? "已跳过 · 随机手气！" : "Skipped · Lucky Roll!")
+                             : (lang == .zh ? "挑战完成！" : "Mini-Game Complete!"))
                             .font(.system(size: 28, weight: .black, design: .rounded))
                             .foregroundStyle(CartoonPalette.ink)
-                        Text(lang == .zh ? "赢得 +\(finalTickets) 点券！" : "Earned +\(finalTickets) Point Tickets!")
+                        Text(lang == .zh ? "随机获得 +\(finalTickets) 点券！" : "Earned +\(finalTickets) Point Tickets!")
                             .font(.system(size: 22, weight: .black, design: .rounded))
                             .foregroundStyle(CartoonPalette.coral)
                         Button(isPracticeMode ? (lang == .zh ? "太好玩了！" : "Awesome!") : (lang == .zh ? "收下点券，继续游戏！" : "Collect Tickets!")) {
-                            onFinish(finalTickets)
+                            onFinish(finalTickets, wasSkipped)
                         }
                         .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint, cornerRadius: 16))
                     }
@@ -132,28 +148,53 @@ public struct MiniGameModalView: View {
                     .cartoonCard(fill: .white, cornerRadius: 24, strokeWidth: 2.8, shadowOffset: 5)
                     .padding(24)
                 } else {
-                    switch game {
-                    case .coinCatch:
-                        CoinCatchGameView(language: lang) { score in
-                            finishedScore = max(10, score)
+                    VStack(spacing: 0) {
+                        Group {
+                            switch game {
+                            case .coinCatch:
+                                CoinCatchGameView(language: lang) { score in
+                                    finishedScore = max(10, score)
+                                }
+                            case .spiritPop:
+                                SpiritPopGameView(language: lang) { score in
+                                    finishedScore = max(10, score)
+                                }
+                            case .hidingRabbit:
+                                HidingRabbitGameView(language: lang) { score in
+                                    finishedScore = max(10, score)
+                                }
+                            }
                         }
-                    case .spiritPop:
-                        SpiritPopGameView(language: lang) { score in
-                            finishedScore = max(10, score)
+
+                        // Always-available Skip button that immediately awards random point tickets!
+                        Button {
+                            triggerRandomSkip()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("⏭️")
+                                Text(lang == .zh ? "跳过小游戏（随机领 20~65 点券）" : "Skip Mini-Game (Random 20–65 🎫)")
+                                    .font(.system(.subheadline, design: .rounded).weight(.black))
+                            }
                         }
-                    case .hidingRabbit:
-                        HidingRabbitGameView(language: lang) { score in
-                            finishedScore = max(10, score)
-                        }
+                        .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sunny, textColor: CartoonPalette.ink, cornerRadius: 16))
+                        .padding(.bottom, 16)
                     }
                 }
             }
             .navigationTitle("\(game.emoji) \(game.title.text(lang))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if finishedScore == nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(lang == .zh ? "⏭️ 跳过随机领" : "⏭️ Skip") {
+                            triggerRandomSkip()
+                        }
+                        .fontWeight(.black)
+                    }
+                }
                 if isPracticeMode {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(lang == .zh ? "退出" : "Close") { onFinish(finishedScore ?? 0) }
+                        Button(lang == .zh ? "退出" : "Close") { onFinish(finishedScore ?? 0, wasSkipped) }
                     }
                 }
             }
@@ -400,7 +441,7 @@ private struct HidingRabbitGameView: View {
             .padding(.horizontal, 18)
 
             Text(statusBanner.isEmpty
-                 ? (language == .zh ? "盯紧戴草帽的蜜糖兔，洗帽结束后猜猜她在哪顶帽子下！" : "Watch where Lady Bunny hides, then pick the right hat!")
+                 ? (language == .zh ? "盯紧戴草帽的小兔兔，洗帽结束后猜猜它在哪顶帽子下！" : "Watch where the little bunny hides, then pick the right hat!")
                  : statusBanner)
                 .font(.system(.subheadline, design: .rounded).weight(.black))
                 .foregroundStyle(CartoonPalette.ink)
