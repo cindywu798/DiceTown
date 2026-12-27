@@ -423,14 +423,15 @@ public enum LocalStrategyAgent {
             }
         }
 
-        // 2. Build houses/landmarks
+        // 2. Build houses/landmarks (in Richman 4 Fun HD mode, canBuildHouse enforces visit-only 1× upgrade!)
         var builtCount = 0
-        while builtCount < 3 {
+        let maxBuilds = engine.config.isRichmanFunHD ? 1 : 3
+        while builtCount < maxBuilds {
             let buildable = engine.ownedTileIds(for: playerId).filter { engine.canBuildHouse(on: $0, by: playerId) }
             guard !buildable.isEmpty else { break }
             let best = buildable.max { buildPriority(tileId: $0, playerId: playerId, engine: engine) < buildPriority(tileId: $1, playerId: playerId, engine: engine) }
             guard let target = best else { break }
-            let cost = BoardDefinition.tile(target).houseCost
+            let cost = engine.effectiveBuildCost(for: target)
             let minKeep = p.difficulty == .master ? max(90, reserve - 60) : reserve
             guard engine.players[playerId].cash - cost >= minKeep else { break }
             let preferredLm: CommercialLandmark = p.persona == .panda ? .researchLab : (p.persona == .duck ? .resortHotel : .shoppingMall)
@@ -471,24 +472,35 @@ public enum LocalStrategyAgent {
             }
         }
 
-        // 3. Sell houses evenly
-        while engine.players[pid].cash < debt.amount {
-            let sellable = engine.ownedTileIds(for: pid).filter { engine.canSellHouse(on: $0, by: pid) }
-            guard let pick = sellable.min(by: { BoardDefinition.tile($0).price < BoardDefinition.tile($1).price }) else { break }
-            if !engine.sellHouse(on: pick, by: pid) { break }
-        }
-
-        // 4. Mortgage lowest-priority properties
-        while engine.players[pid].cash < debt.amount {
-            let mortgageable = engine.ownedTileIds(for: pid).filter { engine.canMortgage(tileId: $0, by: pid) }
-            guard let pick = mortgageable.min(by: { evaluateTileValue(tileId: $0, for: pid, in: engine) < evaluateTileValue(tileId: $1, for: pid, in: engine) }) else { break }
-            if !engine.mortgageProperty(tileId: pick, by: pid) { break }
-        }
-
-        if engine.players[pid].cash >= debt.amount {
-            engine.settlePendingDebtIfPossible()
+        if engine.config.isRichmanFunHD {
+            // Authentic Richman 4 Fun HD: force-auction / liquidate lowest-value properties until debt is covered!
+            while engine.players[pid].cash < debt.amount {
+                let anchors = engine.uniqueOwnedPropertyIds(for: pid)
+                guard let pick = anchors.min(by: { evaluateTileValue(tileId: $0, for: pid, in: engine) < evaluateTileValue(tileId: $1, for: pid, in: engine) }) else { break }
+                let raised = engine.liquidateOrAuctionPropertyForDebt(tileId: pick, by: pid)
+                if raised <= 0 { break }
+                if case .debtResolution = engine.phase { continue } else { return }
+            }
         } else {
-            engine.declareBankruptcy()
+            // Classic Monopoly: sell houses evenly, then mortgage lowest-priority properties
+            while engine.players[pid].cash < debt.amount {
+                let sellable = engine.ownedTileIds(for: pid).filter { engine.canSellHouse(on: $0, by: pid) }
+                guard let pick = sellable.min(by: { BoardDefinition.tile($0).price < BoardDefinition.tile($1).price }) else { break }
+                if !engine.sellHouse(on: pick, by: pid) { break }
+            }
+            while engine.players[pid].cash < debt.amount {
+                let mortgageable = engine.ownedTileIds(for: pid).filter { engine.canMortgage(tileId: $0, by: pid) }
+                guard let pick = mortgageable.min(by: { evaluateTileValue(tileId: $0, for: pid, in: engine) < evaluateTileValue(tileId: $1, for: pid, in: engine) }) else { break }
+                if !engine.mortgageProperty(tileId: pick, by: pid) { break }
+            }
+        }
+
+        if case .debtResolution = engine.phase {
+            if engine.players[pid].cash >= debt.amount {
+                engine.settlePendingDebtIfPossible()
+            } else {
+                engine.declareBankruptcy()
+            }
         }
     }
 

@@ -296,6 +296,34 @@ public enum BoardDefinition {
         return [big.primaryTileId, big.secondaryTileId]
     }
 
+    /// Returns which of the 4 avenues (0=South 1..9, 1=West 11..19, 2=North 21..29, 3=East 31..39) a tile belongs to.
+    public static func avenueIndex(for tileId: Int) -> Int? {
+        switch tileId {
+        case 1...9:   return 0
+        case 11...19: return 1
+        case 21...29: return 2
+        case 31...39: return 3
+        default:      return nil
+        }
+    }
+
+    /// Ordered sequence of property slots along an avenue (collapsing 2-tile big commercial lots to their primaryTileId).
+    public static func avenuePropertySlots(for avenue: Int, mode: GameMode) -> [Int] {
+        let range: ClosedRange<Int>
+        switch avenue {
+        case 0: range = 1...9
+        case 1: range = 11...19
+        case 2: range = 21...29
+        case 3: range = 31...39
+        default: return []
+        }
+        return range.compactMap { tid -> Int? in
+            guard tiles[tid].kind == .property else { return nil }
+            if mode == .richmanFunHD && isBigLotSecondary(tid) { return nil }
+            return tid
+        }
+    }
+
     public static func displayEmoji(for tile: BoardTile, mode: GameMode) -> String {
         guard mode == .richmanFunHD else { return tile.emoji }
         if tile.id == 10 { return "🏥" }

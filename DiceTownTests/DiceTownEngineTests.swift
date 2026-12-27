@@ -264,8 +264,9 @@ final class DiceTownEngineTests: XCTestCase {
 
     func testRichmanFreeUpgradeMonsterAndCommercialLandmark() {
         let engine = makeRichmanEngine()
-        // Richman mode allows upgrading without owning full color set!
+        // Richman mode allows upgrading without owning full color set — when standing on the tile!
         engine.ownership[1] = PropertyOwnership(ownerId: 0, houses: 4)
+        engine.players[0].position = 1
         XCTAssertTrue(engine.canBuildHouse(on: 1, by: 0))
         XCTAssertTrue(engine.buildHouse(on: 1, by: 0, preferredLandmark: .shoppingMall))
         XCTAssertEqual(engine.ownership[1]?.landmark, .shoppingMall)
@@ -296,7 +297,7 @@ final class DiceTownEngineTests: XCTestCase {
         XCTAssertEqual(engine.ownership[8]?.ownerId, 0)
         XCTAssertEqual(engine.ownership[9]?.ownerId, 0)
 
-        // Building Research Lab on tile 9 syncs BOTH 8 & 9 and awards +20 Point Tickets!
+        // Building Research Lab on tile 9 (linked to standing tile 8) syncs BOTH 8 & 9 and awards +20 Point Tickets!
         let ticketsBefore = engine.players[0].pointTickets
         XCTAssertTrue(engine.buildHouse(on: 9, by: 0, preferredLandmark: .researchLab))
         XCTAssertEqual(engine.ownership[8]?.houses, 1)
@@ -304,6 +305,93 @@ final class DiceTownEngineTests: XCTestCase {
         XCTAssertEqual(engine.ownership[8]?.landmark, .researchLab)
         XCTAssertEqual(engine.ownership[9]?.landmark, .researchLab)
         XCTAssertEqual(engine.players[0].pointTickets, ticketsBefore + 20)
+    }
+
+    func testRichmanV15FiveAuthenticRules() {
+        let engine = makeRichmanEngine()
+
+        // Rule 5: Card hand cap is 20, and cards are playable BOTH pre-roll AND post-roll (multiple per turn)!
+        XCTAssertEqual(engine.maxHandSize, 20)
+        let c1 = StrategyCardInstance(kind: .rentShield)
+        let c2 = StrategyCardInstance(kind: .buyoutCard)
+        let c3 = StrategyCardInstance(kind: .remoteDice)
+        engine.players[0].strategyCards = [c1, c2, c3]
+        engine.phase = .preRoll
+        XCTAssertTrue(engine.playStrategyCard(cardId: c1.id, by: 0))
+        XCTAssertTrue(engine.playStrategyCard(cardId: c2.id, by: 0)) // 2nd card in same turn works!
+        engine.phase = .postRoll
+        XCTAssertTrue(engine.playStrategyCard(cardId: c3.id, by: 0, remoteTotal: 4)) // Post-roll card works!
+        XCTAssertEqual(engine.players[0].pendingRemoteRoll, 4)
+
+        // Rule 2: Visit-only 1× upgrade + strictly escalating build costs!
+        engine.ownership[1] = PropertyOwnership(ownerId: 0, houses: 0)
+        engine.players[0].position = 0 // NOT standing on tile 1!
+        XCTAssertFalse(engine.canBuildHouse(on: 1, by: 0))
+        engine.players[0].position = 1 // Standing on tile 1!
+        let costLv0 = engine.effectiveBuildCost(for: 1, fromLevel: 0)
+        let costLv1 = engine.effectiveBuildCost(for: 1, fromLevel: 1)
+        let costLv2 = engine.effectiveBuildCost(for: 1, fromLevel: 2)
+        XCTAssertLessThan(costLv0, costLv1)
+        XCTAssertLessThan(costLv1, costLv2)
+        XCTAssertTrue(engine.buildHouse(on: 1, by: 0))
+        XCTAssertFalse(engine.canBuildHouse(on: 1, by: 0)) // Max 1 upgrade per visit!
+
+        // Rule 3: Same-street contiguous properties combine rent!
+        engine.ownership[1] = PropertyOwnership(ownerId: 0, houses: 2) // rent 30
+        engine.ownership[3] = PropertyOwnership(ownerId: 0, houses: 2) // rent 60
+        engine.ownership[6] = PropertyOwnership(ownerId: 0, houses: 2) // rent 90
+        XCTAssertEqual(engine.connectedStreetChain(for: 1), [1, 3, 6])
+        XCTAssertEqual(engine.calculateRent(for: 1, diceTotal: 5), 30 + 60 + 90)
+        // Breaking tile 3 splits the chain so 1 and 6 no longer combine
+        engine.ownership.removeValue(forKey: 3)
+        XCTAssertEqual(engine.connectedStreetChain(for: 1), [1])
+        XCTAssertEqual(engine.calculateRent(for: 1, diceTotal: 5), 30)
+
+        // Rule 1: 2-tile Hotel & Shopping Mall trigger 1–6 random wheel + Hotel stay days!
+        engine.ownership[8] = PropertyOwnership(ownerId: 0, houses: 2, landmark: .resortHotel)
+        engine.ownership[9] = PropertyOwnership(ownerId: 0, houses: 2, landmark: .resortHotel)
+        engine.currentPlayerIndex = 1
+        engine.players[1].position = 5
+        engine.players[1].cash = 1000
+        engine.phase = .preRoll
+        engine.rollAndMoveInstant(forcedDice: (1, 2)) // lands on 8 (2-tile Hotel!)
+        if case .commercialWheel(let wheel) = engine.phase {
+            XCTAssertEqual(wheel.landmark, .resortHotel)
+            let expectedBill = wheel.unitAmount * 4
+            engine.spinCommercialWheel(forcedRoll: 4)
+            XCTAssertEqual(engine.players[1].hotelStayTurns, 4)
+            XCTAssertEqual(engine.players[1].cash, 1000 - expectedBill)
+        } else {
+            XCTFail("Expected .commercialWheel when landing on rival 2-tile Resort Hotel, got \(engine.phase)")
+        }
+
+        // Next turn while staying at hotel: decrements stay turns without re-charging rent!
+        let cashWhileStaying = engine.players[1].cash
+        engine.phase = .preRoll
+        engine.rollAndMoveInstant(forcedDice: (3, 3))
+        XCTAssertEqual(engine.players[1].hotelStayTurns, 3)
+        XCTAssertEqual(engine.players[1].cash, cashWhileStaying)
+
+        // Rule 4: Zero-cash debtor with land triggers forced land auction/liquidation (no -$0 zombie!)
+        engine.ownership[31] = PropertyOwnership(ownerId: 0, houses: 3, landmark: .shoppingMall)
+        engine.ownership[32] = PropertyOwnership(ownerId: 0, houses: 3, landmark: .shoppingMall)
+        engine.ownership[39] = PropertyOwnership(ownerId: 2, houses: 1)
+        engine.currentPlayerIndex = 2
+        engine.players[2].position = 29
+        engine.players[2].cash = 0
+        engine.players[2].bankDeposit = 0
+        engine.phase = .preRoll
+        engine.rollAndMoveInstant(forcedDice: (1, 1)) // lands on 31 (2-tile Shopping Mall!)
+        if case .commercialWheel = engine.phase {
+            engine.spinCommercialWheel(forcedRoll: 6)
+        }
+        if case .debtResolution(let debt) = engine.phase {
+            LocalStrategyAgent.resolveDebtStep(debt: debt, in: engine)
+            // Player 2 must have liquidated tile 39 and either paid or gone bankrupt!
+            XCTAssertTrue(engine.ownership[39]?.ownerId != 2 || engine.players[2].isBankrupt)
+        } else {
+            XCTFail("Expected .debtResolution for $0 cash player landing on 2-tile Mall, got \(engine.phase)")
+        }
     }
 
     func testFullFourAIRichmanFunHDSimulationCompletesCleanly() {
@@ -318,7 +406,7 @@ final class DiceTownEngineTests: XCTestCase {
         engine.startMatch(seats: seats, config: cfg)
 
         var safetySteps = 0
-        while safetySteps < 1000 {
+        while safetySteps < 1500 {
             safetySteps += 1
             if case .gameOver = engine.phase { break }
 
@@ -346,6 +434,17 @@ final class DiceTownEngineTests: XCTestCase {
 
             case .miniGame:
                 engine.completeMiniGame(ticketsEarned: 35)
+
+            case .commercialWheel:
+                engine.spinCommercialWheel()
+
+            case .landingOwnUpgrade(let tid), .landmarkChoice(let tid):
+                let pid = engine.currentPlayerIndex
+                if engine.canBuildHouse(on: tid, by: pid) && engine.players[pid].cash >= engine.effectiveBuildCost(for: tid) + 150 {
+                    engine.upgradeCurrentProperty(preferredLandmark: .shoppingMall)
+                } else {
+                    engine.skipOwnUpgrade()
+                }
 
             case .landingBuyOrAuction(let tid):
                 let pid = engine.currentPlayerIndex

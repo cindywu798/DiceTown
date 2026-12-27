@@ -209,6 +209,7 @@ public struct SidePanelView: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    if player.hotelStayTurns > 0 { Text("🏨\(player.hotelStayTurns)").font(.system(size: 9, weight: .bold)) }
                     if player.clinicTurns > 0 { Text("🏥\(player.clinicTurns)").font(.system(size: 9, weight: .bold)) }
                     if player.isInJail { Text("🫧").font(.caption2) }
                     if player.turtleTurns > 0 { Text("🐢\(player.turtleTurns)").font(.system(size: 9, weight: .bold)) }
@@ -229,7 +230,9 @@ public struct SidePanelView: View {
     private var strategyCardHandTray: some View {
         let lang = engine.language
         let cur = engine.currentPlayer
-        let canPlayNow = !cur.isAI && (engine.phase == .preRoll && !engine.usedStrategyCardThisTurn)
+        let canPlayNow = !cur.isAI && (engine.config.isRichmanFunHD
+            ? (engine.phase == .preRoll || engine.phase == .postRoll)
+            : (engine.phase == .preRoll && !engine.usedStrategyCardThisTurn))
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -237,10 +240,10 @@ public struct SidePanelView: View {
                     .font(.system(size: 12, weight: .black, design: .rounded))
                     .foregroundStyle(CartoonPalette.ink)
                 Spacer()
-                if engine.usedStrategyCardThisTurn {
+                if !engine.config.isRichmanFunHD && engine.usedStrategyCardThisTurn {
                     Text(lang == .zh ? "本回合已出卡" : "Used").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(CartoonPalette.inkSoft)
-                } else if !cur.isAI && engine.phase == .preRoll {
-                    Text(lang == .zh ? "掷骰前点击使用" : "Tap before roll").font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(CartoonPalette.coral)
+                } else if canPlayNow {
+                    Text(lang == .zh ? "掷骰前后均可使用" : "Play pre/post roll").font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(CartoonPalette.coral)
                 }
             }
 
@@ -454,8 +457,16 @@ public struct TileDeedSheet: View {
                             deedRow("🏠 × 3", "$\(tile.rents[3])")
                             deedRow("🏠 × 4", "$\(tile.rents[4])")
                             deedRow(engine.config.isRichmanFunHD ? (lang == .zh ? "🏬 商业地标 / 大酒店" : "🏬 Landmark / Hotel") : (lang == .zh ? "🏨 豪华大酒店" : "🏨 Grand Hotel"), "$\(tile.rents[5])", highlight: true)
+                            if engine.config.isRichmanFunHD, let p = prop, !p.isMortgaged {
+                                let chain = engine.connectedStreetChain(for: tileId)
+                                if chain.count > 1 {
+                                    let combined = engine.calculateRent(for: tileId, diceTotal: 6)
+                                    deedRow(lang == .zh ? "🔗 同街区连片 ×\(chain.count) 合并收租" : "🔗 Street Chain ×\(chain.count) Rent", "$\(combined)", highlight: true)
+                                }
+                            }
                             Divider()
-                            deedRow(lang == .zh ? "每级建屋费用" : "Upgrade Cost", "$\(tile.houseCost)")
+                            let nextCost = engine.effectiveBuildCost(for: tileId)
+                            deedRow(lang == .zh ? "下级升级费（逐级递增）" : "Next Upgrade Cost (Escalating)", "$\(nextCost)")
                             deedRow(lang == .zh ? "抵押借款 / 赎回费" : "Mortgage / Unmortgage", "$\(tile.mortgageValue) / $\(tile.unmortgageCost)")
                         }
                         .padding(14).cartoonCard(fill: Color(hex: "#FFFDF6"), cornerRadius: 16, strokeWidth: 2, shadowOffset: 3)
@@ -473,8 +484,9 @@ public struct TileDeedSheet: View {
                         .padding(14).cartoonCard(fill: Color(hex: "#FFFDF6"), cornerRadius: 16, strokeWidth: 2, shadowOffset: 3)
                     }
 
-                    // Richman 4 Fun Landmark picker when upgrading Lv.4 -> Lv.5
-                    if isOwnerActive && engine.config.isRichmanFunHD && (prop?.houses ?? 0) == 4 {
+                    // Richman 4 Fun Landmark picker when upgrading Lv.4 -> Lv.5 or Big Lot Lv.0 -> Lv.1
+                    let isBigLot = engine.config.isRichmanFunHD && BoardDefinition.bigLot(for: tileId) != nil
+                    if isOwnerActive && engine.config.isRichmanFunHD && ((isBigLot && prop?.landmark == nil) || (!isBigLot && (prop?.houses ?? 0) == 4)) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(lang == .zh ? "✨ 选择升级的商业地标类型：" : "✨ Choose Commercial Landmark Type:")
                                 .font(.system(.subheadline, design: .rounded).weight(.black))
@@ -503,7 +515,16 @@ public struct TileDeedSheet: View {
                     }
 
                     if isOwnerActive {
+                        let upCost = engine.effectiveBuildCost(for: tileId)
+                        let sellRefund = engine.effectiveBuildCost(for: tileId, fromLevel: max(0, (prop?.houses ?? 1) - 1)) / 2
                         VStack(spacing: 10) {
+                            if engine.config.isRichmanFunHD && !engine.canBuildHouse(on: tileId, by: curId) && (prop?.houses ?? 0) < 5 && tile.kind == .property {
+                                Text(engine.upgradedThisTurn
+                                     ? (lang == .zh ? "✅ 本回合已升级过 1 次（每次经过自己地产限升 1 级）" : "✅ Already upgraded once this visit")
+                                     : (lang == .zh ? "📍 只有经过/踩到自己地块时才能升级 1 级哦" : "📍 Land on this property to upgrade it once per visit"))
+                                    .font(.caption.weight(.black))
+                                    .foregroundStyle(Color(hex: "#D97706"))
+                            }
                             HStack(spacing: 10) {
                                 Button {
                                     engine.buildHouse(on: tileId, by: curId, preferredLandmark: chosenLandmark)
@@ -511,9 +532,9 @@ public struct TileDeedSheet: View {
                                     Label(
                                         (prop?.houses ?? 0) == 4
                                             ? (engine.config.isRichmanFunHD
-                                                ? (lang == .zh ? "建地标 ($\(tile.houseCost))" : "Build Landmark ($\(tile.houseCost))")
-                                                : (lang == .zh ? "升级酒店 ($\(tile.houseCost))" : "Build Hotel ($\(tile.houseCost))"))
-                                            : (lang == .zh ? "升级小屋 ($\(tile.houseCost))" : "Build House ($\(tile.houseCost))"),
+                                                ? (lang == .zh ? "建地标 ($\(upCost))" : "Build Landmark ($\(upCost))")
+                                                : (lang == .zh ? "升级酒店 ($\(upCost))" : "Build Hotel ($\(upCost))"))
+                                            : (lang == .zh ? "升级建筑 ($\(upCost))" : "Upgrade ($\(upCost))"),
                                         systemImage: "house.fill"
                                     )
                                     .frame(maxWidth: .infinity)
@@ -524,7 +545,7 @@ public struct TileDeedSheet: View {
                                 Button {
                                     engine.sellHouse(on: tileId, by: curId)
                                 } label: {
-                                    Label(lang == .zh ? "拆售 (+$\(tile.houseCost / 2))" : "Sell (+$\(tile.houseCost / 2))", systemImage: "hammer.fill")
+                                    Label(lang == .zh ? "拆售 (+$\(sellRefund))" : "Sell (+$\(sellRefund))", systemImage: "hammer.fill")
                                         .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(CartoonButtonStyle(fill: engine.canSellHouse(on: tileId, by: curId) ? CartoonPalette.sunny : .gray, textColor: CartoonPalette.ink))
@@ -720,7 +741,7 @@ public struct StrategyCardUseSheet: View {
             }
 
         case .stayCard, .turtleCard, .banishSpirit:
-            let targets = (card.kind == .turtleCard) ? allActive : rivals
+            let targets = (card.kind == .turtleCard || card.kind == .banishSpirit) ? allActive : rivals
             VStack(alignment: .leading, spacing: 8) {
                 Text(lang == .zh ? "选择作用对象：" : "Choose Target Player:").font(.subheadline.weight(.black)).foregroundStyle(CartoonPalette.ink)
                 ForEach(targets) { target in

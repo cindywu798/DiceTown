@@ -439,12 +439,12 @@ public struct Richman4FunSceneView: View {
                             HStack(spacing: 4) {
                                 CartoonAvatarView(persona: rival.persona, size: 26, showShadow: false)
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Text(rival.isBankrupt ? "💔" : "$\(rival.cash)")
+                                    Text(rival.isBankrupt ? "💀 破产" : "$\(rival.cash)")
                                         .font(.system(size: 10.5, weight: .black, design: .rounded))
-                                        .foregroundStyle(CartoonPalette.ink)
-                                    Text("∑$\(engine.netWorth(of: rival.id))")
+                                        .foregroundStyle(rival.isBankrupt ? CartoonPalette.coral : CartoonPalette.ink)
+                                    Text(rival.hotelStayTurns > 0 ? "🏨\(rival.hotelStayTurns)d" : "∑$\(engine.netWorth(of: rival.id))")
                                         .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                                        .foregroundStyle(CartoonPalette.inkSoft)
+                                        .foregroundStyle(rival.hotelStayTurns > 0 ? Color(hex: "#E11D48") : CartoonPalette.inkSoft)
                                 }
                                 if let sp = rival.attachedSpirit {
                                     Text(sp.kind.emoji).font(.caption2)
@@ -572,7 +572,7 @@ public struct Richman4FunSceneView: View {
     private func bottomHUDRow(viewportSize: CGSize) -> some View {
         let lang = engine.language
         let cur = engine.currentPlayer
-        let canPlayCard = !cur.isAI && engine.phase == .preRoll && !engine.usedStrategyCardThisTurn
+        let canPlayCard = !cur.isAI && (engine.phase == .preRoll || engine.phase == .postRoll)
 
         return HStack(alignment: .bottom, spacing: 12) {
             // BOTTOM-LEFT: Glossy Richman Card Pouch + Expandable Card Fan
@@ -732,15 +732,17 @@ public struct Richman4FunSceneView: View {
 
                 VStack(spacing: 1) {
                     if canRoll {
-                        Text(cur.clinicTurns > 0 ? "🏥" : (cur.pendingRemoteRoll != nil ? "🎯" : (cur.turtleTurns > 0 ? "🐢" : "GO!")))
-                            .font(.system(size: cur.clinicTurns > 0 || cur.pendingRemoteRoll != nil || cur.turtleTurns > 0 ? 26 : 24, weight: .black, design: .rounded))
+                        Text(cur.hotelStayTurns > 0 ? "🏨" : (cur.clinicTurns > 0 ? "🏥" : (cur.pendingRemoteRoll != nil ? "🎯" : (cur.turtleTurns > 0 ? "🐢" : "GO!"))))
+                            .font(.system(size: cur.hotelStayTurns > 0 || cur.clinicTurns > 0 || cur.pendingRemoteRoll != nil || cur.turtleTurns > 0 ? 26 : 24, weight: .black, design: .rounded))
                             .foregroundStyle(.white)
                             .shadow(color: CartoonPalette.ink.opacity(0.6), radius: 1, y: 2)
-                        Text(cur.clinicTurns > 0
-                             ? (lang == .zh ? "休养" : "Rest")
-                             : (cur.pendingRemoteRoll != nil
-                                ? "\(cur.pendingRemoteRoll!)"
-                                : (lang == .zh ? "掷骰子" : "ROLL")))
+                        Text(cur.hotelStayTurns > 0
+                             ? (lang == .zh ? "住店\(cur.hotelStayTurns)天" : "Stay \(cur.hotelStayTurns)d")
+                             : (cur.clinicTurns > 0
+                                ? (lang == .zh ? "休养" : "Rest")
+                                : (cur.pendingRemoteRoll != nil
+                                   ? "\(cur.pendingRemoteRoll!)"
+                                   : (lang == .zh ? "掷骰子" : "ROLL"))))
                             .font(.system(size: 12, weight: .black, design: .rounded))
                             .foregroundStyle(Color(hex: "#FFF9DB"))
                     } else if canEnd {
@@ -761,11 +763,11 @@ public struct Richman4FunSceneView: View {
         .disabled(!canRoll && !canEnd)
     }
 
-    // MARK: - Classic Richman 4 Fun Speech-Bubble Dialogs (Buy / Upgrade / Big Commercial Choice / Auction / Event)
+    // MARK: - Classic Richman 4 Fun Speech-Bubble Dialogs (Buy / Upgrade / 1–6 Wheel / Auction / Debt / Event)
 
     private var hasCenterDialog: Bool {
         switch engine.phase {
-        case .landingBuyOrAuction, .landingOwnUpgrade, .landmarkChoice, .auction, .eventCardReveal, .debtResolution, .incomingHumanTrade:
+        case .landingBuyOrAuction, .landingOwnUpgrade, .landmarkChoice, .commercialWheel, .auction, .eventCardReveal, .debtResolution, .incomingHumanTrade:
             return true
         default:
             return false
@@ -810,19 +812,22 @@ public struct Richman4FunSceneView: View {
             }
 
         case .landingOwnUpgrade(let tileId), .landmarkChoice(let tileId):
+            let tile = BoardDefinition.tile(tileId)
             let prop = engine.ownership[tileId]
             let currentLv = prop?.houses ?? 0
             let nextLv = min(5, currentLv + 1)
             let cost = engine.effectiveBuildCost(for: tileId)
+            let curRent = tile.rents.indices.contains(currentLv) ? tile.rents[currentLv] : 0
+            let nextRent = tile.rents.indices.contains(nextLv) ? tile.rents[nextLv] : curRent
             let bigLot = BoardDefinition.bigLot(for: tileId)
             let needsLandmarkPick = (bigLot != nil && prop?.landmark == nil) || (bigLot == nil && nextLv >= 5)
             let titleText = engine.tileDisplayTitle(for: tileId)
 
-            richmanBubbleShell(persona: cur.persona, title: "🏗️ \(lang == .zh ? "升级建筑" : "Upgrade"): \(titleText)") {
+            richmanBubbleShell(persona: cur.persona, title: "🏗️ \(lang == .zh ? "经过自家地产 · 升级 1 级" : "Visit Upgrade"): \(titleText)") {
                 if needsLandmarkPick {
                     Text(lang == .zh
-                         ? "花 $\(cost) 选择你要在这块地兴建的商业建筑（Lv.\(nextLv)）："
-                         : "Spend $\(cost) to pick a Commercial Complex (Lv.\(nextLv)):")
+                         ? "花 $\(cost)（逐级递增）兴建商业地标 Lv.\(nextLv)（旅馆/购物中心触发 1–6 转盘！）："
+                         : "Spend $\(cost) to build Commercial Complex Lv.\(nextLv) (Hotel & Mall spin 1–6 wheel!):")
                         .font(.system(.subheadline, design: .rounded).weight(.bold))
                         .foregroundStyle(CartoonPalette.inkSoft)
                     if !cur.isAI {
@@ -848,8 +853,8 @@ public struct Richman4FunSceneView: View {
                     }
                 } else {
                     Text(lang == .zh
-                         ? "要花 $\(cost) 把【\(titleText)】升级到 Lv.\(nextLv) 吗？（现有现金 $\(cur.cash)）"
-                         : "Upgrade \(titleText) to Lv.\(nextLv) for $\(cost)? (Cash: $\(cur.cash))")
+                         ? "花 $\(cost) 升级到 Lv.\(nextLv)（租金 $\(curRent) → $\(nextRent)，每次踩到限升 1 级）？"
+                         : "Upgrade to Lv.\(nextLv) for $\(cost) (Rent $\(curRent) → $\(nextRent), max 1 per visit)?")
                         .font(.system(.subheadline, design: .rounded).weight(.bold))
                         .foregroundStyle(CartoonPalette.inkSoft)
                     if !cur.isAI {
@@ -863,6 +868,72 @@ public struct Richman4FunSceneView: View {
                                 .buttonStyle(CartoonButtonStyle(fill: Color(hex: "#E2E8F0"), textColor: CartoonPalette.ink))
                         }
                     }
+                }
+            }
+
+        case .commercialWheel(let wheel):
+            let visitor = engine.players[wheel.visitorId]
+            let isHotel = wheel.landmark == .resortHotel
+            let titleText = engine.tileDisplayTitle(for: wheel.tileId)
+            let slotColors: [Color] = [
+                Color(hex: "#EF4444"), Color(hex: "#F59E0B"), Color(hex: "#10B981"),
+                Color(hex: "#3B82F6"), Color(hex: "#8B5CF6"), Color(hex: "#EC4899")
+            ]
+
+            richmanBubbleShell(
+                persona: visitor.persona,
+                title: isHotel
+                    ? "🏨 \(lang == .zh ? "2格大旅馆 · 1–6 住店转盘!" : "2-Tile Hotel · 1–6 Stay Wheel!")"
+                    : "🏬 \(lang == .zh ? "2格购物中心 · 1–6 消费转盘!" : "2-Tile Mall · 1–6 Spree Wheel!")"
+            ) {
+                Text(isHotel
+                     ? (lang == .zh ? "\(visitor.name) 入住【\(titleText)】Lv.\(wheel.level)！每晚 $\(wheel.unitAmount) × 转盘 1–6 天" : "\(visitor.name) checks into \(titleText) Lv.\(wheel.level)! $\(wheel.unitAmount)/night × 1–6 days")
+                     : (lang == .zh ? "\(visitor.name) 逛【\(titleText)】Lv.\(wheel.level)！基准 $\(wheel.unitAmount) × 转盘 1–6 倍" : "\(visitor.name) shops at \(titleText) Lv.\(wheel.level)! $\(wheel.unitAmount) × 1–6x spree"))
+                    .font(.system(.caption, design: .rounded).weight(.black))
+                    .foregroundStyle(CartoonPalette.inkSoft)
+
+                // Authentic 6-Slot Colorful 1–6 Roulette Bar
+                HStack(spacing: 6) {
+                    ForEach(1...6, id: \.self) { num in
+                        let active = wheel.spunValue == num
+                        VStack(spacing: 1) {
+                            Text("\(num)")
+                                .font(.system(size: 18, weight: .black, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text(isHotel ? (lang == .zh ? "天" : "d") : "×")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.9))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(slotColors[num - 1].opacity(active ? 1.0 : 0.45)))
+                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(active ? CartoonPalette.sunny : CartoonPalette.ink.opacity(0.45), lineWidth: active ? 3.5 : 1.4))
+                        .scaleEffect(active ? 1.12 : 0.96)
+                        .animation(.easeOut(duration: 0.08), value: wheel.spunValue)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                if let rolled = wheel.spunValue, !wheel.isSpinning {
+                    let total = wheel.unitAmount * rolled
+                    Text(isHotel
+                         ? (lang == .zh ? "🎯 转出 \(rolled) 天！住店 \(rolled) 回合 · 房费 $\(total)!" : "🎯 Rolled \(rolled) days! Stay \(rolled) turns · $\(total)!")
+                         : (lang == .zh ? "🎯 转出 \(rolled) 倍！消费合计 $\(total)!" : "🎯 Rolled \(rolled)×! Total spree $\(total)!"))
+                        .font(.system(.subheadline, design: .rounded).weight(.black))
+                        .foregroundStyle(CartoonPalette.coral)
+                } else if wheel.isSpinning {
+                    Text(lang == .zh ? "🎰 1–6 命运转盘高速旋转中…" : "🎰 Spinning 1–6 Wheel…")
+                        .font(.caption.weight(.black))
+                        .foregroundStyle(Color(hex: "#D97706"))
+                } else if !visitor.isAI {
+                    Button(lang == .zh ? "🎰 转动 1–6 转盘！" : "🎰 Spin 1–6 Wheel!") {
+                        engine.startAnimatedCommercialWheelSpin()
+                    }
+                    .buttonStyle(CartoonButtonStyle(fill: isHotel ? Color(hex: "#E11D48") : Color(hex: "#F59E0B")))
+                } else {
+                    Text(lang == .zh ? "\(visitor.name) 正在转动 1–6 转盘…" : "\(visitor.name) is spinning…")
+                        .font(.caption.weight(.black))
+                        .foregroundStyle(CartoonPalette.coral)
                 }
             }
 
@@ -903,24 +974,51 @@ public struct Richman4FunSceneView: View {
         case .debtResolution(let debt):
             let debtor = engine.players[debt.debtorId]
             let shield = debt.isRent ? debtor.strategyCards.first(where: { $0.kind == .rentShield }) : nil
-            richmanBubbleShell(persona: debtor.persona, title: "⚠️ \(debt.reason.text(lang))") {
-                Text(lang == .zh ? "需支付 $\(debt.amount)（当前现金 $\(debtor.cash)），可卖股/取款/抵押筹款！" : "Owes $\(debt.amount) (cash $\(debtor.cash)) — sell stocks, withdraw, or mortgage!")
-                    .font(.system(.subheadline, design: .rounded).weight(.bold))
+            let ownedAnchors = engine.uniqueOwnedPropertyIds(for: debtor.id)
+            let shortfall = max(0, debt.amount - debtor.cash)
+
+            richmanBubbleShell(persona: debtor.persona, title: "⚠️ \(lang == .zh ? "现金不足 · 拍卖地产抵债" : "Shortfall · Auction Land"): \(debt.reason.text(lang))") {
+                Text(lang == .zh
+                     ? "应付 $\(debt.amount)（现有现金 $\(debtor.cash)，还差 $\(shortfall)），请先拍卖名下土地或动用免租护盾！"
+                     : "Owes $\(debt.amount) (cash $\(debtor.cash), short $\(shortfall)) — auction your land or use a Shield!")
+                    .font(.system(.caption, design: .rounded).weight(.black))
                     .foregroundStyle(CartoonPalette.coral)
+
                 if !debtor.isAI {
+                    if !ownedAnchors.isEmpty && debtor.cash < debt.amount {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(ownedAnchors, id: \.self) { anchor in
+                                    let val = engine.propertyLiquidationValue(for: anchor)
+                                    Button {
+                                        _ = engine.liquidateOrAuctionPropertyForDebt(tileId: anchor, by: debtor.id)
+                                    } label: {
+                                        Text("🔨 \(engine.tileDisplayTitle(for: anchor)) (+$\(val))")
+                                            .font(.system(size: 11, weight: .black, design: .rounded))
+                                    }
+                                    .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sunny, textColor: CartoonPalette.ink, cornerRadius: 11))
+                                }
+                            }
+                        }
+                    }
+
                     HStack(spacing: 8) {
                         if let shield {
                             Button(lang == .zh ? "🛡️ 免租护盾" : "🛡️ Shield") { _ = engine.playStrategyCard(cardId: shield.id, by: debtor.id) }
                                 .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.mint))
                         }
                         if debtor.cash >= debt.amount {
-                            Button(lang == .zh ? "支付 $\(debt.amount)" : "Pay $\(debt.amount)") { engine.settlePendingDebtIfPossible() }
+                            Button(lang == .zh ? "✅ 支付 $\(debt.amount)" : "✅ Pay $\(debt.amount)") { engine.settlePendingDebtIfPossible() }
                                 .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky))
                         } else {
-                            Button(lang == .zh ? "宣布破产" : "Bankrupt") { engine.declareBankruptcy() }
+                            Button(lang == .zh ? "💔 宣布破产" : "💔 Bankrupt") { engine.declareBankruptcy() }
                                 .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.coral))
                         }
                     }
+                } else {
+                    Text(lang == .zh ? "🔨 \(debtor.name) 正在强制变卖/拍卖土地抵债…" : "🔨 \(debtor.name) is auctioning land to cover debt…")
+                        .font(.caption.weight(.black))
+                        .foregroundStyle(CartoonPalette.coral)
                 }
             }
 

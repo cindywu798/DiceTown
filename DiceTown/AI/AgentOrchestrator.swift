@@ -139,6 +139,17 @@ public final class AgentOrchestrator: ObservableObject {
                 engine.completeMiniGame(ticketsEarned: earned)
             }
 
+        case .commercialWheel(let wheel):
+            let pid = wheel.visitorId
+            guard engine.players.indices.contains(pid), engine.players[pid].isAI, !wheel.isSpinning, wheel.spunValue == nil else {
+                thinkingPlayerId = nil
+                return
+            }
+            launchAITask(playerId: pid, engine: engine, extraDelayMs: 280) { [weak engine] in
+                guard let engine, case .commercialWheel(let curWheel) = engine.phase, !curWheel.isSpinning, curWheel.spunValue == nil else { return }
+                engine.startAnimatedCommercialWheelSpin()
+            }
+
         case .landmarkChoice(let tileId), .landingOwnUpgrade(let tileId):
             let pid = engine.currentPlayerIndex
             guard engine.players.indices.contains(pid), engine.players[pid].isAI else {

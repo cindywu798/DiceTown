@@ -182,9 +182,9 @@ public enum CommercialLandmark: String, Codable, CaseIterable, Hashable, Sendabl
 
     public var detail: LocalizedText {
         switch self {
-        case .shoppingMall:  return LocalizedText("过路费大幅加成（1.25×~1.6×）超级营收！", "Massive bonus rent revenue on every visitor!")
+        case .shoppingMall:  return LocalizedText("对手踩中转动 1–6 随机转盘，按倍率 1×~6× 狂买消费！", "Visitors spin a 1–6 wheel and pay 1× to 6× shopping spree!")
         case .researchLab:   return LocalizedText("建造升级立刻 +20🎫，并定期研发免费道具卡！", "+20🎫 on build/upgrade + crafts free cards!")
-        case .resortHotel:   return LocalizedText("踩中对手流连忘返，下回合原地再住一晚！", "Guests love it so much they stay 1 extra turn!")
+        case .resortHotel:   return LocalizedText("对手踩中转动 1–6 随机转盘，强制住店 1~6 天并按天付房费！", "Visitors spin a 1–6 wheel to stay 1–6 days & pay per night!")
         case .energyStation: return LocalizedText("按对手骰子点数额外加收 $15×步数 能源费！", "Adds +$15 × dice roll fuel surcharge to rent!")
         }
     }
@@ -813,6 +813,8 @@ public struct PlayerState: Identifiable, Codable, Hashable, Sendable {
     public var hasBuyoutBuff: Bool = false
     public var fortuneSpriteTurns: Int = 0
     public var frozenStayTurns: Int = 0
+    public var hotelStayTurns: Int = 0
+    public var hotelStayTileId: Int? = nil
     public var turtleTurns: Int = 0
     public var pendingRemoteRoll: Int? = nil
 
@@ -1011,6 +1013,31 @@ public struct GameConfig: Codable, Hashable, Sendable {
     public init() {}
 }
 
+/// Interactive 1–6 random spin wheel triggered when landing on a rival's 2-tile Hotel (stay 1–6 days) or Shopping Mall (1×–6× spree).
+public struct CommercialWheelState: Equatable, Sendable {
+    public let tileId: Int
+    public let visitorId: Int
+    public let ownerId: Int
+    public let landmark: CommercialLandmark
+    public let level: Int
+    public let unitAmount: Int
+    public let diceTotal: Int
+    public var spunValue: Int? = nil
+    public var isSpinning: Bool = false
+
+    public init(tileId: Int, visitorId: Int, ownerId: Int, landmark: CommercialLandmark, level: Int, unitAmount: Int, diceTotal: Int, spunValue: Int? = nil, isSpinning: Bool = false) {
+        self.tileId = tileId
+        self.visitorId = visitorId
+        self.ownerId = ownerId
+        self.landmark = landmark
+        self.level = level
+        self.unitAmount = unitAmount
+        self.diceTotal = diceTotal
+        self.spunValue = spunValue
+        self.isSpinning = isSpinning
+    }
+}
+
 public enum TurnPhase: Equatable, Sendable {
     case lobby
     case passDevice(nextPlayerId: Int)
@@ -1020,6 +1047,7 @@ public enum TurnPhase: Equatable, Sendable {
     case landingBuyOrAuction(tileId: Int)
     case landingOwnUpgrade(tileId: Int)
     case landmarkChoice(tileId: Int)
+    case commercialWheel(CommercialWheelState)
     case auction
     case cardShop
     case bankCounter

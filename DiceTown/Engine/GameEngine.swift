@@ -35,6 +35,7 @@ public final class GameEngine: ObservableObject {
     @Published public var consecutiveDoubles: Int = 0
     @Published public var canRollAgain: Bool = false
     @Published public var usedStrategyCardThisTurn: Bool = false
+    @Published public var upgradedThisTurn: Bool = false
 
     @Published public var auction: AuctionState? = nil
     @Published public var pendingChanceDoubleTransitRent: Bool = false
@@ -56,7 +57,7 @@ public final class GameEngine: ObservableObject {
     private var animationTask: Task<Void, Never>? = nil
 
     public var maxHandSize: Int {
-        config.isRichmanFunHD ? 6 : 5
+        config.isRichmanFunHD ? 20 : 5
     }
 
     // MARK: - Lobby Seat Setup Helpers
@@ -182,7 +183,46 @@ public final class GameEngine: ObservableObject {
         return total
     }
 
-    public func calculateRent(for tileId: Int, diceTotal: Int, forceDoubleTransit: Bool = false, forceUtility10x: Bool = false) -> Int {
+    /// Returns the contiguous same-avenue chain of non-mortgaged 1-tile residential properties owned by the same player containing `tileId`.
+    public func connectedStreetChain(for tileId: Int) -> [Int] {
+        guard config.isRichmanFunHD else { return [tileId] }
+        guard BoardDefinition.bigLot(for: tileId) == nil else { return [tileId] }
+        guard let prop = ownership[tileId], !prop.isMortgaged,
+              BoardDefinition.tile(tileId).kind == .property,
+              let ave = BoardDefinition.avenueIndex(for: tileId) else { return [tileId] }
+        let slots = BoardDefinition.avenuePropertySlots(for: ave, mode: .richmanFunHD)
+        guard let idx = slots.firstIndex(of: tileId) else { return [tileId] }
+        let ownerId = prop.ownerId
+
+        var left = idx
+        while left > 0 {
+            let prevId = slots[left - 1]
+            if BoardDefinition.bigLot(for: prevId) == nil,
+               let prevProp = ownership[prevId],
+               prevProp.ownerId == ownerId,
+               !prevProp.isMortgaged {
+                left -= 1
+            } else {
+                break
+            }
+        }
+        var right = idx
+        while right + 1 < slots.count {
+            let nextId = slots[right + 1]
+            if BoardDefinition.bigLot(for: nextId) == nil,
+               let nextProp = ownership[nextId],
+               nextProp.ownerId == ownerId,
+               !nextProp.isMortgaged {
+                right += 1
+            } else {
+                break
+            }
+        }
+        return Array(slots[left...right])
+    }
+
+    /// Computes rent for a single tile (before same-street contiguous chain summation).
+    public func singleTileRent(for tileId: Int, diceTotal: Int, forceDoubleTransit: Bool = false, forceUtility10x: Bool = false) -> Int {
         guard let prop = ownership[tileId], !prop.isMortgaged else { return 0 }
         let tile = BoardDefinition.tile(tileId)
         let ownerId = prop.ownerId
@@ -192,7 +232,7 @@ public final class GameEngine: ObservableObject {
         case .property:
             if prop.houses == 0 {
                 baseRent = tile.rents.first ?? 0
-                if let group = tile.colorGroup, ownsFullColorSet(group, playerId: ownerId) {
+                if !config.isRichmanFunHD, let group = tile.colorGroup, ownsFullColorSet(group, playerId: ownerId) {
                     baseRent *= 2
                 }
             } else {
@@ -225,6 +265,34 @@ public final class GameEngine: ObservableObject {
             baseRent = Int(ceil(Double(baseRent) * 1.5))
         }
         return baseRent
+    }
+
+    /// Base per-night (Hotel) or per-multiplier (Shopping Mall) unit fee for the 2-tile Commercial 1–6 Spin Wheel.
+    public func commercialWheelUnitRate(for tileId: Int, landmark: CommercialLandmark, level: Int, ownerId: Int, visitorId: Int) -> Int {
+        let tile = BoardDefinition.tile(tileId)
+        let lv = max(1, min(level, tile.rents.count - 1))
+        let refRent = tile.rents[lv]
+        let factor = (landmark == .shoppingMall) ? 0.55 : 0.45
+        let floorMin = (landmark == .shoppingMall) ? 45 : 35
+        var unit = max(floorMin, Int((Double(refRent) * factor / 5.0).rounded()) * 5)
+        if players.indices.contains(ownerId), players[ownerId].hasWealthProtection {
+            unit = Int(ceil(Double(unit) * 1.5))
+        }
+        if players.indices.contains(visitorId), players[visitorId].attachedSpirit?.kind == .misfortune {
+            unit *= 2
+        }
+        return unit
+    }
+
+    public func calculateRent(for tileId: Int, diceTotal: Int, forceDoubleTransit: Bool = false, forceUtility10x: Bool = false) -> Int {
+        guard let prop = ownership[tileId], !prop.isMortgaged else { return 0 }
+        let chain = connectedStreetChain(for: tileId)
+        if config.isRichmanFunHD && chain.count > 1 {
+            return chain.reduce(0) { sum, tid in
+                sum + singleTileRent(for: tid, diceTotal: diceTotal, forceDoubleTransit: forceDoubleTransit, forceUtility10x: forceUtility10x)
+            }
+        }
+        return singleTileRent(for: tileId, diceTotal: diceTotal, forceDoubleTransit: forceDoubleTransit, forceUtility10x: forceUtility10x)
     }
 
     // MARK: - Match Lifecycle
@@ -285,6 +353,7 @@ public final class GameEngine: ObservableObject {
         self.consecutiveDoubles = 0
         self.canRollAgain = false
         self.usedStrategyCardThisTurn = false
+        self.upgradedThisTurn = false
         self.auction = nil
         self.pendingChanceDoubleTransitRent = false
         self.pendingChanceUtility10x = false
@@ -725,7 +794,14 @@ public final class GameEngine: ObservableObject {
             return true
         }
 
-        guard playerId == currentPlayerIndex, phase == .preRoll, !usedStrategyCardThisTurn else {
+        let allowedPhase: Bool
+        if config.isRichmanFunHD {
+            // Authentic Richman 4 Fun HD: play cards freely BEFORE or AFTER rolling during your own turn (no 1-card lock)!
+            allowedPhase = (phase == .preRoll || phase == .postRoll)
+        } else {
+            allowedPhase = (phase == .preRoll && !usedStrategyCardThisTurn)
+        }
+        guard playerId == currentPlayerIndex, allowedPhase else {
             playEffect(.softError)
             return false
         }
@@ -950,7 +1026,23 @@ public final class GameEngine: ObservableObject {
             showToast("-$\(leak) 💨", emoji: "💨", accentHex: "#64748B", tileId: players[pid].position)
         }
 
-        // Stay-Put Card / Resort Hotel freeze check
+        // 2-Tile Resort Hotel stay countdown (rests at hotel for 1–6 turns without re-paying rent)
+        if players[pid].hotelStayTurns > 0 {
+            players[pid].hotelStayTurns -= 1
+            let left = players[pid].hotelStayTurns
+            let stayTile = players[pid].hotelStayTileId ?? players[pid].position
+            if left == 0 { players[pid].hotelStayTileId = nil }
+            let hName = tileDisplayTitle(for: stayTile)
+            let msg = language == .zh
+                ? "🏨 \(players[pid].name) 正在【\(hName)】住店休息（还剩 \(left) 天）"
+                : "🏨 \(players[pid].name) is staying at \(hName) (\(left) days left)"
+            appendSystemLog(msg)
+            showToast(language == .zh ? "🏨 住店中（剩\(left)天）" : "🏨 Stay (\(left)d left)", emoji: "🏨", accentHex: "#E11D48", tileId: stayTile)
+            phase = .postRoll
+            return
+        }
+
+        // Stay-Put Card freeze check
         if players[pid].frozenStayTurns > 0 {
             players[pid].frozenStayTurns -= 1
             let tileName = BoardDefinition.displayFullName(for: BoardDefinition.tile(players[pid].position), mode: config.gameMode, lang: language)
@@ -1092,6 +1184,13 @@ public final class GameEngine: ObservableObject {
             let leak = min(players[pid].cash, 80)
             players[pid].cash -= leak
             if config.freeParkingJackpot { freeParkingPot += leak }
+        }
+
+        if players[pid].hotelStayTurns > 0 {
+            players[pid].hotelStayTurns -= 1
+            if players[pid].hotelStayTurns == 0 { players[pid].hotelStayTileId = nil }
+            phase = .postRoll
+            return
         }
 
         if players[pid].frozenStayTurns > 0 {
@@ -1455,21 +1554,83 @@ public final class GameEngine: ObservableObject {
                         return
                     }
 
+                    // Authentic Richman 4 Fun HD rule: an owner currently staying in a Hotel or resting in Clinic cannot collect rent!
+                    if config.isRichmanFunHD && players.indices.contains(existing.ownerId) && (players[existing.ownerId].hotelStayTurns > 0 || players[existing.ownerId].clinicTurns > 0) {
+                        let ownerName = players[existing.ownerId].name
+                        let msg = language == .zh
+                            ? "🏨 地主 \(ownerName) 正在住店/诊所休养，无法收取【\(tileDisplayTitle(for: pos))】的过路费！"
+                            : "🏨 Owner \(ownerName) is away at a Hotel/Clinic — $0 rent at \(tileDisplayTitle(for: pos))!"
+                        appendSystemLog(msg)
+                        showToast(language == .zh ? "🏨 地主不在，免租！" : "🏨 Owner away · $0!", emoji: "🏨", accentHex: "#38BDF8", tileId: pos)
+                        finishLandingStep()
+                        return
+                    }
+
+                    // Authentic Richman 4 Fun HD 2-Tile Big Commercial Lot special rules!
+                    let isBigLot = config.isRichmanFunHD && BoardDefinition.bigLot(for: pos) != nil
+                    if isBigLot && existing.houses > 0 {
+                        if existing.landmark == .researchLab {
+                            let msg = language == .zh
+                                ? "🔬 \(players[playerId].name) 路过【\(tileDisplayTitle(for: pos))】研究所，参观免费！"
+                                : "🔬 \(players[playerId].name) visited \(tileDisplayTitle(for: pos)) Research Lab — free!"
+                            appendSystemLog(msg)
+                            showToast(language == .zh ? "🔬 研究所免收过路费" : "🔬 Lab · Free Visit", emoji: "🔬", accentHex: "#06B6D4", tileId: pos)
+                            finishLandingStep()
+                            return
+                        }
+                        if existing.landmark == .resortHotel || existing.landmark == .shoppingMall {
+                            let lm = existing.landmark!
+                            // Wealth Spirit or Rent Shield blocks the wheel fee!
+                            if players[playerId].attachedSpirit?.kind == .wealth {
+                                playEffect(.shieldDing)
+                                let msg = language == .zh
+                                    ? "🧧 小财神护体！\(players[playerId].name) 躲过了【\(tileDisplayTitle(for: pos))】的 1–6 转盘收费！"
+                                    : "🧧 Wealth Spirit protected \(players[playerId].name) from \(tileDisplayTitle(for: pos))!"
+                                appendSystemLog(msg)
+                                showToast("🧧 $0!", emoji: "🧧", accentHex: "#EF4444", tileId: pos)
+                                finishLandingStep()
+                                return
+                            }
+                            if players[playerId].hasRentShield {
+                                players[playerId].hasRentShield = false
+                                playEffect(.shieldDing)
+                                let msg = language == .zh
+                                    ? "🛡️ \(players[playerId].name) 的免租护盾弹开了【\(tileDisplayTitle(for: pos))】的 1–6 转盘收费！"
+                                    : "🛡️ \(players[playerId].name)'s Rent Shield blocked \(tileDisplayTitle(for: pos))!"
+                                appendSystemLog(msg)
+                                showToast("🛡️ $0!", emoji: "🛡️", accentHex: "#14B8A6", tileId: pos)
+                                finishLandingStep()
+                                return
+                            }
+                            let unit = commercialWheelUnitRate(
+                                for: pos,
+                                landmark: lm,
+                                level: existing.houses,
+                                ownerId: existing.ownerId,
+                                visitorId: playerId
+                            )
+                            let wheel = CommercialWheelState(
+                                tileId: pos,
+                                visitorId: playerId,
+                                ownerId: existing.ownerId,
+                                landmark: lm,
+                                level: existing.houses,
+                                unitAmount: unit,
+                                diceTotal: diceTotal
+                            )
+                            phase = .commercialWheel(wheel)
+                            playEffect(.gavelTap)
+                            return
+                        }
+                    }
+
+                    let chain = connectedStreetChain(for: pos)
                     var rent = calculateRent(
                         for: pos,
                         diceTotal: diceTotal,
                         forceDoubleTransit: doubleTransit,
                         forceUtility10x: utility10x
                     )
-
-                    // Resort Hotel extra-night stay effect!
-                    if existing.landmark == .resortHotel && players[playerId].frozenStayTurns == 0 {
-                        players[playerId].frozenStayTurns += 1
-                        let stayMsg = language == .zh
-                            ? "🏨 度假大酒店太舒服啦！\(players[playerId].name) 下回合还会多住一晚！"
-                            : "🏨 Grand Resort Hotel! \(players[playerId].name) stays 1 extra night!"
-                        appendSystemLog(stayMsg)
-                    }
 
                     // Wealth Spirit blocks 100% of rent paid!
                     if players[playerId].attachedSpirit?.kind == .wealth {
@@ -1498,11 +1659,20 @@ public final class GameEngine: ObservableObject {
                         showToast(msg, emoji: "🛡️", accentHex: "#14B8A6", tileId: pos)
                         finishLandingStep()
                     } else {
+                        let reason: LocalizedText
+                        if config.isRichmanFunHD && chain.count > 1 {
+                            let chainNamesZh = chain.map { BoardDefinition.tile($0).shortName.zh }.joined(separator: "+")
+                            let chainNamesEn = chain.map { BoardDefinition.tile($0).shortName.en }.joined(separator: "+")
+                            reason = LocalizedText("🔗 同街区连片×\(chain.count)（\(chainNamesZh)）合并租金", "🔗 Street Chain ×\(chain.count) (\(chainNamesEn))")
+                            showToast(language == .zh ? "🔗 连片×\(chain.count) 合并收租 $\(rent)!" : "🔗 Chain ×\(chain.count) $\(rent)!", emoji: "🔗", accentHex: "#F59E0B", tileId: pos)
+                        } else {
+                            reason = LocalizedText("\(tileDisplayTitle(for: pos)) 租金", "Rent at \(tileDisplayTitle(for: pos))")
+                        }
                         chargePlayer(
                             debtorId: playerId,
                             creditorId: existing.ownerId,
                             amount: rent,
-                            reason: LocalizedText("\(tileDisplayTitle(for: pos)) 租金", "Rent at \(tileDisplayTitle(for: pos))"),
+                            reason: reason,
                             isRent: true,
                             tileId: pos
                         )
@@ -1528,9 +1698,99 @@ public final class GameEngine: ObservableObject {
         }
     }
 
+    // MARK: - 2-Tile Commercial 1–6 Spin Wheel (Resort Hotel Stay & Shopping Mall Spree)
+
+    public func startAnimatedCommercialWheelSpin() {
+        guard case .commercialWheel(var wheel) = phase, !wheel.isSpinning, wheel.spunValue == nil else { return }
+        wheel.isSpinning = true
+        phase = .commercialWheel(wheel)
+        playEffect(.diceClatter)
+
+        let finalRoll = Int.random(in: 1...6)
+        let speed = max(0.5, aiSpeedMultiplier)
+
+        animationTask?.cancel()
+        animationTask = Task { [weak self] in
+            guard let self else { return }
+            let ticks = 12
+            let tickNs = UInt64(68_000_000 / speed)
+            for i in 0..<ticks {
+                if Task.isCancelled { return }
+                var w = wheel
+                w.isSpinning = true
+                w.spunValue = ((i % 6) + 1)
+                self.phase = .commercialWheel(w)
+                try? await Task.sleep(nanoseconds: tickNs)
+            }
+            if Task.isCancelled { return }
+            var landed = wheel
+            landed.isSpinning = false
+            landed.spunValue = finalRoll
+            self.phase = .commercialWheel(landed)
+            self.playEffect(.hotelFanfare)
+
+            try? await Task.sleep(nanoseconds: UInt64(820_000_000 / speed))
+            if Task.isCancelled { return }
+            self.confirmCommercialWheelResult()
+        }
+    }
+
+    /// Synchronous deterministic 1–6 wheel spin (used by XCTests & fast headless simulations).
+    @discardableResult
+    public func spinCommercialWheel(forcedRoll: Int? = nil) -> Int {
+        guard case .commercialWheel(var wheel) = phase else { return 0 }
+        let roll = max(1, min(6, forcedRoll ?? Int.random(in: 1...6)))
+        wheel.isSpinning = false
+        wheel.spunValue = roll
+        phase = .commercialWheel(wheel)
+        confirmCommercialWheelResult()
+        return roll
+    }
+
+    public func confirmCommercialWheelResult() {
+        guard case .commercialWheel(let wheel) = phase else { return }
+        let rolled = max(1, min(6, wheel.spunValue ?? Int.random(in: 1...6)))
+        let total = wheel.unitAmount * rolled
+        let title = tileDisplayTitle(for: wheel.tileId)
+        let visitorName = players[wheel.visitorId].name
+
+        if wheel.landmark == .resortHotel {
+            players[wheel.visitorId].hotelStayTurns = rolled
+            players[wheel.visitorId].hotelStayTileId = wheel.tileId
+            canRollAgain = false
+            let msg = language == .zh
+                ? "🏨 旅馆 1–6 转盘转出【\(rolled) 天】！\(visitorName) 强制入住【\(title)】\(rolled) 回合，支付房费 $\(wheel.unitAmount)×\(rolled) = $\(total)！"
+                : "🏨 Hotel 1–6 Wheel rolled \(rolled) days! \(visitorName) stays \(rolled) turns at \(title) and pays $\(wheel.unitAmount)×\(rolled) = $\(total)!"
+            appendSystemLog(msg)
+            showToast(language == .zh ? "🏨 住店 \(rolled) 天 · -$\(total)" : "🏨 Stay \(rolled)d · -$\(total)", emoji: "🏨", accentHex: "#E11D48", tileId: wheel.tileId)
+            chargePlayer(
+                debtorId: wheel.visitorId,
+                creditorId: wheel.ownerId,
+                amount: total,
+                reason: LocalizedText("\(title) 住店 \(rolled) 天房费", "\(title) \(rolled)-day hotel stay"),
+                isRent: true,
+                tileId: wheel.tileId
+            )
+        } else {
+            let msg = language == .zh
+                ? "🏬 购物中心 1–6 转盘转出【\(rolled) 倍】！\(visitorName) 在【\(title)】狂买消费 $\(wheel.unitAmount)×\(rolled) = $\(total)！"
+                : "🏬 Mall 1–6 Wheel rolled \(rolled)×! \(visitorName) spent $\(wheel.unitAmount)×\(rolled) = $\(total) at \(title)!"
+            appendSystemLog(msg)
+            showToast(language == .zh ? "🏬 狂买 \(rolled)× · -$\(total)" : "🏬 Spree \(rolled)× · -$\(total)", emoji: "🏬", accentHex: "#F59E0B", tileId: wheel.tileId)
+            chargePlayer(
+                debtorId: wheel.visitorId,
+                creditorId: wheel.ownerId,
+                amount: total,
+                reason: LocalizedText("\(title) 购物 \(rolled) 倍消费", "\(title) \(rolled)× shopping spree"),
+                isRent: true,
+                tileId: wheel.tileId
+            )
+        }
+    }
+
     private func finishLandingStep() {
         if checkVictoryIfNeeded() { return }
-        if canRollAgain && !players[currentPlayerIndex].isInJail && players[currentPlayerIndex].clinicTurns == 0 && !players[currentPlayerIndex].isBankrupt {
+        if canRollAgain && !players[currentPlayerIndex].isInJail && players[currentPlayerIndex].clinicTurns == 0 && players[currentPlayerIndex].hotelStayTurns == 0 && !players[currentPlayerIndex].isBankrupt {
             phase = .preRoll
         } else {
             phase = .postRoll
@@ -1570,11 +1830,19 @@ public final class GameEngine: ObservableObject {
         return base
     }
 
-    public func effectiveBuildCost(for tileId: Int) -> Int {
+    /// Progressive upgrade cost in Richman 4 Fun HD (scales cleanly by current building level Lv.0→Lv.5!).
+    public func effectiveBuildCost(for tileId: Int, fromLevel: Int? = nil) -> Int {
+        let base: Int
         if config.isRichmanFunHD, let big = BoardDefinition.bigLot(for: tileId) {
-            return big.buildCost
+            base = big.buildCost
+        } else {
+            base = BoardDefinition.tile(tileId).houseCost
         }
-        return BoardDefinition.tile(tileId).houseCost
+        guard config.isRichmanFunHD else { return base }
+        let lv = max(0, min(4, fromLevel ?? (ownership[tileId]?.houses ?? 0)))
+        let multipliers: [Double] = [1.0, 1.5, 2.0, 2.6, 3.2]
+        let scaled = Double(base) * multipliers[lv]
+        return max(10, Int((scaled / 10.0).rounded()) * 10)
     }
 
     public func buyCurrentProperty() {
@@ -1914,12 +2182,97 @@ public final class GameEngine: ObservableObject {
         )
     }
 
+    /// Fair forced-liquidation / auction reserve value for a property (handles 2-tile Big Commercial Lots atomically).
+    public func propertyLiquidationValue(for tileId: Int) -> Int {
+        guard let prop = ownership[tileId] else { return 0 }
+        let baseLand: Int
+        if config.isRichmanFunHD, let big = BoardDefinition.bigLot(for: tileId) {
+            baseLand = big.price
+        } else {
+            baseLand = BoardDefinition.tile(tileId).price
+        }
+        var investedBuildings = 0
+        if prop.houses > 0 {
+            for lv in 0..<prop.houses {
+                investedBuildings += effectiveBuildCost(for: tileId, fromLevel: lv)
+            }
+        }
+        let raw = Int((Double(baseLand) * 0.75 + Double(investedBuildings) * 0.60).rounded())
+        return max(40, (raw / 10) * 10)
+    }
+
+    /// Unique owned property anchors (de-duplicating 2-tile Big Commercial Lots to their primaryTileId).
+    public func uniqueOwnedPropertyIds(for playerId: Int) -> [Int] {
+        var seen = Set<Int>()
+        var result: [Int] = []
+        for tid in ownedTileIds(for: playerId) {
+            let anchor = (config.isRichmanFunHD ? BoardDefinition.bigLot(for: tid)?.primaryTileId : nil) ?? tid
+            if seen.insert(anchor).inserted {
+                result.append(anchor)
+            }
+        }
+        return result
+    }
+
+    /// Authentic Richman 4 Fun HD forced land auction/liquidation when a player lacks cash:
+    /// Solvent rivals can win the property at auction price; otherwise the Bank reclaims it as gray unowned land at 75% valuation.
+    @discardableResult
+    public func liquidateOrAuctionPropertyForDebt(tileId: Int, by playerId: Int) -> Int {
+        guard let prop = ownership[tileId], prop.ownerId == playerId else {
+            playEffect(.softError)
+            return 0
+        }
+        let anchor = (config.isRichmanFunHD ? BoardDefinition.bigLot(for: tileId)?.primaryTileId : nil) ?? tileId
+        let reserve = propertyLiquidationValue(for: anchor)
+        let title = tileDisplayTitle(for: anchor)
+
+        // Check if any solvent rival (other than debtor) wants to buy this property at auction!
+        let auctionBidPrice = max(reserve, Int((Double(reserve) * 1.05 / 10.0).rounded()) * 10)
+        let buyerCandidate = activePlayers
+            .filter { $0.id != playerId && $0.cash >= auctionBidPrice + 150 }
+            .max(by: { $0.cash < $1.cash })
+
+        if let winner = buyerCandidate {
+            players[winner.id].cash -= auctionBidPrice
+            players[playerId].cash += auctionBidPrice
+            var transferred = prop
+            transferred.ownerId = winner.id
+            transferred.isMortgaged = false
+            setOwnershipSynced(for: anchor, value: transferred)
+            lastPurchasedTileId = anchor
+            playEffect(.gavelTap)
+            let msg = language == .zh
+                ? "🔨 法拍成交！\(winner.name) 以 $\(auctionBidPrice) 拍下 \(players[playerId].name) 的【\(title)】抵债！"
+                : "🔨 Forced Auction! \(winner.name) bought \(players[playerId].name)'s \(title) for $\(auctionBidPrice)!"
+            appendSystemLog(msg)
+            showToast(language == .zh ? "🔨 法拍 +$\(auctionBidPrice)!" : "🔨 Auction +$\(auctionBidPrice)!", emoji: "🔨", accentHex: "#F59E0B", tileId: anchor)
+            if case .debtResolution(let debt) = phase, debt.debtorId == playerId, players[playerId].cash >= debt.amount {
+                settlePendingDebtIfPossible()
+            }
+            return auctionBidPrice
+        } else {
+            // Bank reclaims property to neutral gray unowned land and pays reserve cash to debtor
+            setOwnershipSynced(for: anchor, value: nil)
+            players[playerId].cash += reserve
+            playEffect(.coinChime)
+            let msg = language == .zh
+                ? "🏚️ \(players[playerId].name) 强制变卖【\(title)】回笼 +$\(reserve)（地块变回灰色空地）"
+                : "🏚️ \(players[playerId].name) liquidated \(title) for +$\(reserve) (returned to unowned gray land)"
+            appendSystemLog(msg)
+            showToast(language == .zh ? "🏚️ 变卖 +$\(reserve)" : "🏚️ Sold +$\(reserve)", emoji: "🏚️", accentHex: "#F97316", tileId: anchor)
+            if case .debtResolution(let debt) = phase, debt.debtorId == playerId, players[playerId].cash >= debt.amount {
+                settlePendingDebtIfPossible()
+            }
+            return reserve
+        }
+    }
+
     public func declareBankruptcy() {
         guard case .debtResolution(let debt) = phase else { return }
         let debtorId = debt.debtorId
         let debtorName = players[debtorId].name
 
-        // Liquidate stocks and remaining buildings
+        // Liquidate stocks and remaining deposits
         for idx in stocks.indices {
             let sh = stocks[idx].shares(for: debtorId)
             if sh > 0 {
@@ -1930,11 +2283,20 @@ public final class GameEngine: ObservableObject {
         players[debtorId].cash += players[debtorId].bankDeposit
         players[debtorId].bankDeposit = 0
 
-        for (tileId, prop) in ownership where prop.ownerId == debtorId && prop.houses > 0 {
-            let refund = prop.houses * (BoardDefinition.tile(tileId).houseCost / 2)
-            players[debtorId].cash += refund
-            ownership[tileId]?.houses = 0
-            ownership[tileId]?.landmark = nil
+        if config.isRichmanFunHD {
+            // In Richman 4 Fun HD, remaining properties are liquidated/returned to gray unowned land before bankruptcy settlement
+            for anchor in uniqueOwnedPropertyIds(for: debtorId) {
+                let val = propertyLiquidationValue(for: anchor)
+                players[debtorId].cash += val
+                setOwnershipSynced(for: anchor, value: nil)
+            }
+        } else {
+            for (tileId, prop) in ownership where prop.ownerId == debtorId && prop.houses > 0 {
+                let refund = prop.houses * (BoardDefinition.tile(tileId).houseCost / 2)
+                players[debtorId].cash += refund
+                ownership[tileId]?.houses = 0
+                ownership[tileId]?.landmark = nil
+            }
         }
 
         let remainingCash = max(0, players[debtorId].cash)
@@ -1942,6 +2304,8 @@ public final class GameEngine: ObservableObject {
         players[debtorId].isBankrupt = true
         players[debtorId].isInJail = false
         players[debtorId].clinicTurns = 0
+        players[debtorId].hotelStayTurns = 0
+        players[debtorId].hotelStayTileId = nil
         players[debtorId].attachedSpirit = nil
         canRollAgain = false
 
@@ -1951,14 +2315,16 @@ public final class GameEngine: ObservableObject {
             for card in players[debtorId].strategyCards where players[creditorId].strategyCards.count < maxHandSize {
                 players[creditorId].strategyCards.append(card)
             }
-            for tileId in ownedTileIds(for: debtorId) {
-                ownership[tileId]?.ownerId = creditorId
-                ownership[tileId]?.houses = 0
-                ownership[tileId]?.landmark = nil
+            if !config.isRichmanFunHD {
+                for tileId in ownedTileIds(for: debtorId) {
+                    ownership[tileId]?.ownerId = creditorId
+                    ownership[tileId]?.houses = 0
+                    ownership[tileId]?.landmark = nil
+                }
             }
             let msg = language == .zh
-                ? "💔 \(debtorName) 宣布破产！全部资产移交给 \(players[creditorId].name)！"
-                : "💔 \(debtorName) went bankrupt! All assets transferred to \(players[creditorId].name)!"
+                ? "💔 \(debtorName) 资产耗尽正式破产淘汰！余款 $\(remainingCash) 赔付给 \(players[creditorId].name)！"
+                : "💔 \(debtorName) went bankrupt and is eliminated! Remaining $\(remainingCash) paid to \(players[creditorId].name)!"
             appendSystemLog(msg)
             showToast(msg, emoji: "💔", accentHex: "#EF4444")
         } else {
@@ -1966,7 +2332,7 @@ public final class GameEngine: ObservableObject {
                 ownership.removeValue(forKey: tileId)
             }
             let msg = language == .zh
-                ? "💔 \(debtorName) 宣布破产，名下地产已全部归还银行！"
+                ? "💔 \(debtorName) 宣布破产淘汰，名下地产已全部归还变回空地！"
                 : "💔 \(debtorName) went bankrupt! Properties returned to the Bank!"
             appendSystemLog(msg)
             showToast(msg, emoji: "💔", accentHex: "#EF4444")
@@ -1989,7 +2355,13 @@ public final class GameEngine: ObservableObject {
         guard let prop = ownership[tileId], prop.ownerId == playerId, !prop.isMortgaged else { return false }
         guard prop.houses < 5 else { return false }
 
-        if !config.isRichmanFunHD {
+        if config.isRichmanFunHD {
+            // Authentic Richman 4 Fun HD rule: can ONLY upgrade ONCE when visiting/standing on your own property!
+            guard !upgradedThisTurn else { return false }
+            guard players.indices.contains(playerId) else { return false }
+            let standingLinked = BoardDefinition.linkedTileIds(for: players[playerId].position, mode: .richmanFunHD)
+            guard standingLinked.contains(tileId) else { return false }
+        } else {
             guard ownsFullColorSet(group, playerId: playerId) else { return false }
             let groupIds = BoardDefinition.tileIds(in: group)
             guard groupIds.allSatisfy({ ownership[$0]?.isMortgaged == false }) else { return false }
@@ -2015,6 +2387,9 @@ public final class GameEngine: ObservableObject {
         let tile = BoardDefinition.tile(tileId)
         let cost = effectiveBuildCost(for: tileId)
         players[playerId].cash -= cost
+        if config.isRichmanFunHD {
+            upgradedThisTurn = true
+        }
         let isBigLot = config.isRichmanFunHD && BoardDefinition.bigLot(for: tileId) != nil
         var updated = ownership[tileId] ?? PropertyOwnership(ownerId: playerId)
         updated.houses += 1
@@ -2030,8 +2405,8 @@ public final class GameEngine: ObservableObject {
             playEffect(newCount >= 5 ? .hotelFanfare : .houseBuild)
             let title = tileDisplayTitle(for: tileId)
             let msg = language == .zh
-                ? "\(lm.emoji) \(players[playerId].name) 在大型用地【\(title)】建成 Lv.\(newCount) \(lm.title.zh)！"
-                : "\(lm.emoji) \(players[playerId].name) built Lv.\(newCount) \(lm.title.en) on \(title)!"
+                ? "\(lm.emoji) \(players[playerId].name) 花 $\(cost) 在大型用地【\(title)】建成 Lv.\(newCount) \(lm.title.zh)！"
+                : "\(lm.emoji) \(players[playerId].name) spent $\(cost) to build Lv.\(newCount) \(lm.title.en) on \(title)!"
             appendSystemLog(msg)
             showToast("\(lm.emoji) Lv.\(newCount) \(lm.title.text(language))!", emoji: lm.emoji, accentHex: players[playerId].persona.accentHex, tileId: tileId)
         } else if newCount >= 5 {
@@ -2044,8 +2419,8 @@ public final class GameEngine: ObservableObject {
                 }
                 playEffect(.hotelFanfare)
                 let msg = language == .zh
-                    ? "\(lm.emoji) \(players[playerId].name) 在【\(tile.name.zh)】落成了【\(lm.title.zh)】！"
-                    : "\(lm.emoji) \(players[playerId].name) opened a \(lm.title.en) on \(tile.name.en)!"
+                    ? "\(lm.emoji) \(players[playerId].name) 花 $\(cost) 在【\(tile.name.zh)】落成了【\(lm.title.zh)】！"
+                    : "\(lm.emoji) \(players[playerId].name) spent $\(cost) to open \(lm.title.en) on \(tile.name.en)!"
                 appendSystemLog(msg)
                 showToast(msg, emoji: lm.emoji, accentHex: "#F95A5A", tileId: tileId)
             } else {
@@ -2061,8 +2436,8 @@ public final class GameEngine: ObservableObject {
             setOwnershipSynced(for: tileId, value: updated)
             playEffect(.houseBuild)
             let msg = language == .zh
-                ? "🏠 \(players[playerId].name) 在【\(tile.name.zh)】升级到了 Lv.\(newCount) 建筑！"
-                : "🏠 \(players[playerId].name) upgraded \(tile.name.en) to Lv.\(newCount)!"
+                ? "🏠 \(players[playerId].name) 花 $\(cost) 将【\(tile.name.zh)】升级到了 Lv.\(newCount) 建筑！"
+                : "🏠 \(players[playerId].name) spent $\(cost) to upgrade \(tile.name.en) to Lv.\(newCount)!"
             appendSystemLog(msg)
         }
         return true
@@ -2086,7 +2461,8 @@ public final class GameEngine: ObservableObject {
             playEffect(.softError)
             return false
         }
-        let refund = effectiveBuildCost(for: tileId) / 2
+        let curHouses = ownership[tileId]?.houses ?? 1
+        let refund = effectiveBuildCost(for: tileId, fromLevel: max(0, curHouses - 1)) / 2
         if var updated = ownership[tileId] {
             updated.houses -= 1
             let isBigLot = config.isRichmanFunHD && BoardDefinition.bigLot(for: tileId) != nil
@@ -2282,6 +2658,7 @@ public final class GameEngine: ObservableObject {
         consecutiveDoubles = 0
         canRollAgain = false
         usedStrategyCardThisTurn = false
+        upgradedThisTurn = false
 
         let count = players.count
         var nextIdx = (currentPlayerIndex + 1) % count

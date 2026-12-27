@@ -198,6 +198,15 @@
   .shop-grid { display:grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .mg-grid { display:grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin: 12px 0; }
   .mg-cell { height: 76px; border-radius: 16px; border: 2.2px solid var(--ink); background: #F1F5F9; font-size: 32px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+
+  .card-fan { max-width: 52vw; overflow-x: auto; padding-bottom: 4px; }
+  .wheel-bar { display:grid; grid-template-columns: repeat(6,1fr); gap:6px; margin:8px 0; }
+  .w-slot { border-radius:11px; padding:7px 4px; text-align:center; color:#fff; font-weight:900; border:2px solid rgba(62,42,30,0.45); transition: transform 0.08s, opacity 0.08s; opacity:0.46; }
+  .w-slot.active { opacity:1; transform:scale(1.12); border:3px solid var(--sunny); box-shadow: 0 3px 10px rgba(0,0,0,0.28); }
+  .chain-pill { font-size:9px; font-weight:900; color:#fff; background:#F59E0B; border:1.4px solid var(--ink); border-radius:999px; padding:1px 6px; margin-top:2px; box-shadow:0 2px 3px rgba(0,0,0,0.22); }
+  .picker-grid { display:grid; grid-template-columns: repeat(4,1fr); gap:6px; margin:10px 0; }
+  .picker-grid-2 { display:grid; grid-template-columns: 1fr 1fr; gap:7px; margin:10px 0; }
+  .debt-list { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; max-height:110px; overflow-y:auto; }
 </style>
 </head>
 <body>
@@ -333,51 +342,160 @@ const CARDS = [
   {k:'banish',em:'🔔',zh:'送神铃铛',en:'Banish',cost:20,bg:'#EDE9FE'},{k:'wealth',em:'🧧',zh:'招财请神',en:'Wealth',cost:40,bg:'#FEE2E2'}
 ];
 
-let lang='zh', state={}, aiTimer=null, mgTimer=null, cardFanOpen=true, overview=false;
+let lang='zh', state={}, aiTimer=null, mgTimer=null, wheelTimer=null, cardFanOpen=true, overview=false;
 let camX=1200, camY=1150, camScale=0.92;
+const MAX_CARDS = 20;
 const t=(zh,en)=>lang==='zh'?zh:en;
 const pName=id=>t(state.players[id].zh,state.players[id].en);
 const cardDef=k=>CARDS.find(c=>c.k===k);
 const tileTitle=tid=>{ const b=bigLotFor(tid); return b ? t(b.zh,b.en) : t(TILES[tid].zh,TILES[tid].en); };
 const lotPrice=tid=>{ const b=bigLotFor(tid); return b ? b.price : TILES[tid].p; };
-const buildCost=tid=>{ const b=bigLotFor(tid); return b ? b.build : (TILES[tid].g ? GROUPS[TILES[tid].g].house : 100); };
+
+// Escalating upgrade cost per building level (Lv.0->1..Lv.4->5: 1.0x, 1.5x, 2.0x, 2.6x, 3.2x rounded to $10!)
+function buildCost(tid, fromLv=null){
+  const b = bigLotFor(tid);
+  const base = b ? b.build : (TILES[tid].g ? GROUPS[TILES[tid].g].house : 50);
+  const o = state.ownership[tid];
+  const lv = Math.max(0, Math.min(4, fromLv !== null ? fromLv : (o ? (o.houses||0) : 0)));
+  const mults = [1.0, 1.5, 2.0, 2.6, 3.2];
+  return Math.max(10, Math.round((base * mults[lv]) / 10) * 10);
+}
+
+// Same-street contiguous chain helper (South 1..9, West 11..19, North 21..29, East 31..39)
+const AVENUE_RANGES = [[1,9],[11,19],[21,29],[31,39]];
+function avenueIndex(tid){
+  for (let i=0;i<4;i++) if (tid>=AVENUE_RANGES[i][0] && tid<=AVENUE_RANGES[i][1]) return i;
+  return -1;
+}
+function avenuePropSlots(ave){
+  if (ave<0) return [];
+  const [lo,hi] = AVENUE_RANGES[ave], out=[];
+  for (let id=lo; id<=hi; id++){
+    if (TILES[id].kind!=='prop') continue;
+    const b=bigLotFor(id);
+    if (b && b.t2===id) continue;
+    out.push(id);
+  }
+  return out;
+}
+function connectedStreetChain(tid){
+  if (bigLotFor(tid)) return [tid];
+  const o = state.ownership[tid];
+  if (!o || TILES[tid].kind!=='prop') return [tid];
+  const ave = avenueIndex(tid);
+  const slots = avenuePropSlots(ave);
+  const idx = slots.indexOf(tid);
+  if (idx<0) return [tid];
+  let L=idx, R=idx;
+  while (L>0) {
+    const prev = slots[L-1], po = state.ownership[prev];
+    if (!bigLotFor(prev) && po && po.owner===o.owner) L--; else break;
+  }
+  while (R+1<slots.length) {
+    const nxt = slots[R+1], no = state.ownership[nxt];
+    if (!bigLotFor(nxt) && no && no.owner===o.owner) R++; else break;
+  }
+  return slots.slice(L, R+1);
+}
+
+function singleTileRent(tid, rollSum=6){
+  const o = state.ownership[tid], tile = TILES[tid];
+  if (!o) return 0;
+  let r = 0;
+  if (tile.kind==='prop') {
+    r = tile.r[Math.min(o.houses||0, 5)];
+    if (bigLotFor(tid) && (o.houses||0)>0) r = Math.ceil(r * 1.35);
+    if (o.lm==='mall') r = Math.ceil(r * 1.25);
+    else if (o.lm==='energy') r += Math.max(2, rollSum) * 15;
+  } else if (tile.kind==='transit') {
+    const cnt = Object.entries(state.ownership).filter(([k,v])=>v.owner===o.owner && TILES[+k].kind==='transit').length;
+    r = tile.r[Math.min(Math.max(1,cnt)-1, 3)];
+  } else if (tile.kind==='utility') {
+    const cnt = Object.entries(state.ownership).filter(([k,v])=>v.owner===o.owner && TILES[+k].kind==='utility').length;
+    r = Math.max(2, rollSum) * (cnt>=2 ? 10 : 4);
+  }
+  if (state.players[o.owner].spirit?.k==='wealth') r = Math.ceil(r * 1.5);
+  return r;
+}
+
+function combinedRent(tid, rollSum=6){
+  const chain = connectedStreetChain(tid);
+  if (chain.length > 1) return chain.reduce((s,id)=>s+singleTileRent(id, rollSum), 0);
+  return singleTileRent(tid, rollSum);
+}
+
+function wheelUnitRate(tid, lmKey, lv, ownerId, visitorId){
+  const tile = TILES[tid];
+  const ref = tile.r[Math.max(1, Math.min(lv, 5))];
+  const factor = lmKey==='mall' ? 0.55 : 0.45;
+  const floorMin = lmKey==='mall' ? 45 : 35;
+  let unit = Math.max(floorMin, Math.round((ref * factor) / 5) * 5);
+  if (state.players[ownerId].spirit?.k==='wealth') unit = Math.ceil(unit * 1.5);
+  if (state.players[visitorId].spirit?.k==='misfortune') unit *= 2;
+  return unit;
+}
+
+function uniqueOwnedAnchors(pid){
+  const seen = new Set(), out = [];
+  for (const [k,o] of Object.entries(state.ownership)){
+    if (o.owner !== pid) continue;
+    const id = +k, b = bigLotFor(id), anchor = b ? b.t1 : id;
+    if (!seen.has(anchor)) { seen.add(anchor); out.push(anchor); }
+  }
+  return out;
+}
+
+function propertyLiquidationValue(tid){
+  const b = bigLotFor(tid), anchor = b ? b.t1 : tid, o = state.ownership[anchor];
+  if (!o) return 0;
+  const land = lotPrice(anchor);
+  let bldg = 0;
+  for (let lv=0; lv<(o.houses||0); lv++) bldg += buildCost(anchor, lv);
+  return Math.max(40, Math.floor(Math.round(land * 0.75 + bldg * 0.60) / 10) * 10);
+}
+
+// Visit-only 1x upgrade rule check!
+function canUpgradeTile(tid, pid=state.cur){
+  const p = state.players[pid], tile = TILES[tid], o = state.ownership[tid];
+  if (!p || p.bankrupt || !o || o.owner!==pid || tile.kind!=='prop' || (o.houses||0)>=5) return false;
+  if (state.upgradedThisTurn) return false;
+  if (!linkedIds(p.pos).includes(tid)) return false;
+  return p.cash >= buildCost(tid);
+}
 
 function quadPts(gx0,gy0,gx1,gy1,yo=0){
-  const a=isoPt(gx0,gy0), b=isoPt(gx1,gy0), c=isoPt(gx1,gy1), d=isoPt(gx0,gy1);
-  return `${a.x.toFixed(1)},${(a.y+yo).toFixed(1)} ${b.x.toFixed(1)},${(b.y+yo).toFixed(1)} ${c.x.toFixed(1)},${(c.y+yo).toFixed(1)} ${d.x.toFixed(1)},${(d.y+yo).toFixed(1)}`;
+  return [isoPt(gx0,gy0),isoPt(gx1,gy0),isoPt(gx1,gy1),isoPt(gx0,gy1)].map(p=>`${p.x},${p.y+yo}`).join(' ');
 }
 function diamondPts(cx,cy,hw,hh){
   return `${cx},${cy-hh} ${cx+hw},${cy} ${cx},${cy+hh} ${cx-hw},${cy}`;
 }
 
-// Authentic image.png 1-Tile 3D Building (Lv.1 Blue Skylight Shop -> Lv.2 Red Townhouse -> Lv.4-5 Gold-Blue Glass Spire Tower!)
 function smallBuildingSVG(cx, cy, level, forcedRoof=null, forcedWall=null){
   const lv = Math.max(1, Math.min(5, level));
-  const rx = lv>=4 ? 32 : 28, ry = rx*0.5;
-  const wallH = 16 + lv*8 + (lv>=4 ? 4 : 0);
-  const spireH = lv>=4 ? 18 : (lv===2 ? 10 : 0);
+  const rx = lv >= 4 ? 32 : 28, ry = rx * 0.5;
+  const h = 16 + lv * 10;
+  const lCol = forcedWall || (lv >= 4 ? '#38BDF8' : (lv === 3 ? '#F5EFE0' : '#FFFFFF'));
+  const rCol = forcedWall ? '#DCE6F2' : (lv >= 4 ? '#0284C7' : (lv === 3 ? '#E2D4BA' : '#DCE6F2'));
+  const roofCol = forcedRoof || (lv === 1 ? '#38BDF8' : (lv === 2 ? '#EF4444' : (lv === 3 ? '#CBD5E1' : '#F59E0B')));
   const by = cy + 6;
   const bB=[cx,by], bL=[cx-rx,by-ry], bR=[cx+rx,by-ry];
-  const tB=[cx,by-wallH], tL=[cx-rx,by-ry-wallH], tR=[cx+rx,by-ry-wallH], tT=[cx,by-ry*2-wallH];
-  const isGold = lv>=4 && !forcedRoof;
-  const lCol = forcedWall || (isGold ? '#FBBF24' : '#FFFFFF');
-  const rCol = isGold ? '#D97706' : '#E2E8F0';
-  const roofCol = forcedRoof || (lv===1 ? '#38BDF8' : (lv===2 ? '#E11D48' : (lv===3 ? '#64748B' : '#38BDF8')));
+  const tB=[cx,by-h], tL=[cx-rx,by-ry-h], tR=[cx+rx,by-ry-h], tT=[cx,by-ry*2-h];
   let wins = '';
-  const rows = Math.min(4, lv);
-  for (let f=0; f<rows; f++) {
-    const wy = by - wallH * ((f+0.5)/rows) + 2;
-    for (const col of [0.30, 0.70]) {
-      const lx = bL[0]+(bB[0]-bL[0])*col, ly = wy - ry*(1-col);
-      const rxp = bB[0]+(bR[0]-bB[0])*col, ryp = wy - ry*col;
-      const wc1 = isGold ? '#7DD3FC' : '#38BDF8', wc2 = isGold ? '#38BDF8' : '#0EA5E9';
-      wins += `<polygon points="${lx-4},${ly-5} ${lx+4},${ly-1} ${lx+4},${ly+5} ${lx-4},${ly+1}" fill="${wc1}" stroke="#3E2A1E" stroke-width="0.9"/>`;
-      wins += `<polygon points="${rxp-4},${ryp-1} ${rxp+4},${ryp-5} ${rxp+4},${ryp+1} ${rxp-4},${ryp+5}" fill="${wc2}" stroke="#3E2A1E" stroke-width="0.9"/>`;
+  const floors = Math.max(1, Math.min(5, lv));
+  for (let f=0; f<floors; f++){
+    const fy = (f + 0.5) / floors;
+    const yL = bL[1] - h * fy, yB = bB[1] - h * fy, yR = bR[1] - h * fy;
+    for (const c of [0.28, 0.72]) {
+      const wx1 = bL[0]+(bB[0]-bL[0])*c, wy1 = yL+(yB-yL)*c;
+      const wx2 = bB[0]+(bR[0]-bB[0])*c, wy2 = yB+(yR-yB)*c;
+      const wc = lv>=4 ? '#FEF08A' : '#38BDF8', str = lv>=4 ? '#D97706' : '#3E2A1E';
+      wins += `<rect x="${wx1-4}" y="${wy1-3}" width="8" height="6" rx="1" fill="${wc}" stroke="${str}" stroke-width="1"/>`;
+      wins += `<rect x="${wx2-4}" y="${wy2-3}" width="8" height="6" rx="1" fill="${lv>=4?'#FDE047':'#0284C7'}" stroke="${str}" stroke-width="1"/>`;
     }
   }
   let roof = '';
-  if (spireH > 0) {
-    const pk = [cx, tT[1]+ry-spireH];
+  if (lv >= 4) {
+    const pk = [cx, by - ry*2 - h - 18];
     roof = `<polygon points="${tL} ${tB} ${pk}" fill="${roofCol}" stroke="#3E2A1E" stroke-width="1.8" stroke-linejoin="round"/>
             <polygon points="${tB} ${tR} ${pk}" fill="${roofCol}" fill-opacity="0.82" stroke="#3E2A1E" stroke-width="1.8" stroke-linejoin="round"/>`;
   } else {
@@ -392,7 +510,6 @@ function smallBuildingSVG(cx, cy, level, forcedRoof=null, forcedWall=null){
   </g>`;
 }
 
-// Giant 2-Tile Commercial Complex (Elongated 2x1 Isometric Footprint matching image.png's Glass Dome Mall & Hotel!)
 function bigComplexSVG(cx, cy, level, lmKey, spansX){
   const lv = Math.max(1, Math.min(5, level));
   const lm = lmDef(lmKey);
@@ -469,8 +586,6 @@ function renderIsometricMapSVG() {
   const targetTid = (state.phase==='buyOrAuction'||state.phase==='ownUpgrade') ? curPos : null;
 
   const items = [];
-
-  // 1. 40 Clean Gray Richman Road Squares + Glossy Oval Event Discs
   for (const n of NODES) {
     const tile = TILES[n.id], o = state.ownership[n.id];
     const isCur = curPos === n.id;
@@ -493,11 +608,10 @@ function renderIsometricMapSVG() {
     </g>`;
     items.push({ depth: n.rDepth * 10 + 1, svg: roadSVG });
 
-    // 2. 1-Tile Square Land Plots (skip tiles belonging to the 4 fused 2-Tile Big Commercial Lots!)
     if (!bigLotFor(n.id)) {
       const isSp = ['go','shop','arcade','bank','jail','park','gotojail'].includes(tile.kind);
       const isTgt = targetTid === n.id;
-      const padFill = isSp ? '#F6F2E7' : (o ? '#FFFFFF' : '#D0D7E0'); // NEUTRAL GRAY WHEN UNOWNED -> PURE WHITE WHEN OWNED!
+      const padFill = isSp ? '#F6F2E7' : (o ? '#FFFFFF' : '#D0D7E0');
       const frameCol = o ? state.players[o.owner].color : (isSp ? '#B59560' : '#8F9AA8');
       const frameW = o ? 8.5 : 3.2;
       let bldgSVG = '';
@@ -519,7 +633,6 @@ function renderIsometricMapSVG() {
     }
   }
 
-  // 3. 4 Fused 2-Tile BIG COMMERCIAL LOTS (占两个格子的大型商业用地!)
   for (const lot of BIG_LOTS) {
     const n1 = NODES[lot.t1], n2 = NODES[lot.t2];
     const gx0 = Math.min(n1.pgx, n2.pgx) - 0.48, gx1 = Math.max(n1.pgx, n2.pgx) + 0.48;
@@ -528,7 +641,7 @@ function renderIsometricMapSVG() {
     const o = state.ownership[lot.t1] || state.ownership[lot.t2];
     const isTgt = targetTid === lot.t1 || targetTid === lot.t2;
     const oc = o ? state.players[o.owner].color : '#8491A2';
-    const padFill = o ? '#FFFFFF' : '#C7D0DC'; // BIG GRAY CONCRETE LOT -> PURE WHITE + BOLD OWNER RIM!
+    const padFill = o ? '#FFFFFF' : '#C7D0DC';
     const spansX = n1.pgy === n2.pgy;
     const bldgSVG = (o && (o.houses||0) > 0) ? bigComplexSVG(midX, midY, o.houses, o.lm || 'mall', spansX) : '';
     const glow = isTgt ? `<polygon points="${quadPts(gx0,gy0,gx1,gy1)}" fill="none" stroke="#FFE600" stroke-width="6.5"/>` : '';
@@ -626,7 +739,7 @@ function panToPlayer(pid) {
 })();
 
 function resetMatch() {
-  clearTimeout(aiTimer); clearInterval(mgTimer);
+  clearTimeout(aiTimer); clearInterval(mgTimer); clearInterval(wheelTimer);
   const roster = [
     {id:0,zh:'你 · 糖小美',en:'You · Sunny Mei',ai:false,key:'shiba',color:'#E63946'},
     {id:1,zh:'阿土叔',en:'Uncle Tu',ai:true,key:'mochi',color:'#10B981'},
@@ -635,7 +748,7 @@ function resetMatch() {
   ];
   state = {
     players: roster.map((r,i)=>({
-      ...r, cash:1500, bank:1000, tickets:60, pos:0, clinic:0, bankrupt:false,
+      ...r, cash:1500, bank:1000, tickets:60, pos:0, clinic:0, hotelStay:0, hotelTile:null, bankrupt:false,
       shield:false, turtle:0, remote:null, spirit:null, cards:[CARDS[i%6].k, CARDS[(i+4)%12].k]
     })),
     stocks: [
@@ -647,7 +760,7 @@ function resetMatch() {
       {id:'TOY',zh:'彩虹玩具',en:'ToyBox',em:'🧸',price:26,prev:26,red:0,black:0,hold:{}}
     ],
     cur:0, round:1, pot:100, dice:[5,6], rolling:false, phase:'preRoll', lastBought:null,
-    // Showcase: empty gray lots everywhere + 1 empty owned red lot + Lv.1 blue shop + Lv.2 red townhouse + Lv.4 gold-blue tower + 2-Tile Glass-Dome Mall on 31-32!
+    upgradedThisTurn:false, wheel:null, debt:null, forcedBid:null, winner:null,
     ownership:{
       1:{owner:0,houses:0},
       3:{owner:1,houses:1},
@@ -658,29 +771,36 @@ function resetMatch() {
     },
     roadblocks:new Set(), bombs:new Set(),
     spirits:{4:'wealth', 13:'blessing', 24:'land', 38:'misfortune'},
-    usedCard:false,
-    feed:[t('✨ 欢迎来到大富翁 4 Fun HD！未购地皮为灰色，买下立刻点亮专属边框，四条街各有占2格的大型商业地！','✨ Welcome to Richman 4 Fun HD! Gray lots light up bright when bought + 4 Big 2-Tile Commercial Lots!')]
+    feed:[t('✨ 大富翁 4 Fun HD v1.5：2格旅馆/购物中心 1–6 转盘、同街区连片收租、经过限升1级且费用递增、法拍抵债破产、掷骰前后自由用卡（上限20）！','✨ Richman 4 Fun HD v1.5: 1–6 Hotel/Mall Wheel, Street Chain Rent, Visit-Only Scaling Upgrades, Forced Land Auctions & 20-Card Free Play!')]
   };
   overview = false;
   camScale = window.innerWidth > 900 ? 0.92 : 0.68;
+  closeModal();
   render();
   focusPlayer(0, true);
 }
 
 let tt=null;
-function showToast(msg){ const el=document.getElementById('toast'); el.textContent=msg; el.style.opacity='1'; clearTimeout(tt); tt=setTimeout(()=>el.style.opacity='0',2200); }
-function log(msg){ state.feed.unshift(msg); if (state.feed.length>40) state.feed.pop(); }
+function showToast(msg){ const el=document.getElementById('toast'); el.textContent=msg; el.style.opacity='1'; clearTimeout(tt); tt=setTimeout(()=>el.style.opacity='0',2600); }
+function log(msg){ state.feed.unshift(msg); if (state.feed.length>50) state.feed.pop(); }
+function activePlayers(){ return state.players.filter(p=>!p.bankrupt); }
 function netWorth(pid){
-  const p=state.players[pid]; let w=p.cash+p.bank+state.stocks.reduce((s,st)=>s+(st.hold[pid]||0)*st.price,0);
-  for (const [tid,o] of Object.entries(state.ownership)) if (o.owner===pid) w+=TILES[+tid].p+(o.houses||0)*(TILES[+tid].g?GROUPS[TILES[+tid].g].house:0);
+  const p=state.players[pid]; if (p.bankrupt) return 0;
+  let w=p.cash+p.bank+state.stocks.reduce((s,st)=>s+(st.hold[pid]||0)*st.price,0);
+  for (const anchor of uniqueOwnedAnchors(pid)) w += propertyLiquidationValue(anchor);
   return w;
 }
 
-function setOwnSynced(tid, val){ for (const id of linkedIds(tid)) state.ownership[id] = {...val}; }
+function setOwnSynced(tid, val){
+  for (const id of linkedIds(tid)) {
+    if (val === null) delete state.ownership[id];
+    else state.ownership[id] = {...val};
+  }
+}
 
 function onBigGoClick() {
   const cur = state.players[state.cur];
-  if (cur.ai) return;
+  if (cur.ai || state.winner !== null) return;
   if (state.phase === 'preRoll') doRoll();
   else if (state.phase === 'postRoll') endTurn();
 }
@@ -688,7 +808,19 @@ function onBigGoClick() {
 function doRoll() {
   if (state.phase!=='preRoll'||state.rolling) return;
   const p = state.players[state.cur];
-  if (p.clinic>0) { p.clinic--; showToast(`🏥 ${pName(p.id)} ${t('诊所休养中','Clinic Rest')}`); state.phase='postRoll'; render(); scheduleAI(); return; }
+  if (p.hotelStay > 0) {
+    p.hotelStay--;
+    const hName = p.hotelTile!==null ? tileTitle(p.hotelTile) : t('度假大酒店','Hotel');
+    if (p.hotelStay===0) p.hotelTile=null;
+    showToast(`🏨 ${pName(p.id)} ${t('住店休息中（剩'+p.hotelStay+'天）','Hotel Stay ('+p.hotelStay+'d left)')}`);
+    log(`🏨 ${pName(p.id)} ${t('正在【'+hName+'】住店休息，还剩 '+p.hotelStay+' 天','staying at '+hName+' ('+p.hotelStay+'d left)')}`);
+    state.phase='postRoll'; render(); scheduleAI(); return;
+  }
+  if (p.clinic>0) {
+    p.clinic--;
+    showToast(`🏥 ${pName(p.id)} ${t('诊所休养中','Clinic Rest')}`);
+    state.phase='postRoll'; render(); scheduleAI(); return;
+  }
   if (p.spirit?.k==='broke') { const l=Math.min(p.cash,80); p.cash-=l; log(`💨 ${pName(p.id)} -$${l}`); }
   state.rolling = true; render();
   const remote=p.remote; p.remote=null;
@@ -727,16 +859,23 @@ function stepMove(pid, total, done) {
     state.roadblocks.delete(p.pos); showToast(`🚧 ${t('路障拦截！','Roadblock!')}`);
     render(); setTimeout(()=>resolveLanding(pid,total), 200); return;
   }
-  render(); setTimeout(()=>stepMove(pid, total, done+1), 120);
+  render(); setTimeout(()=>stepMove(pid, total, done+1), 110);
 }
 
 function resolveLanding(pid, rollSum) {
   const p=state.players[pid], tile=TILES[p.pos];
-  if (tile.kind==='shop') { if (p.ai){if(p.tickets>=30&&p.cards.length<6){p.tickets-=30;p.cards.push('remote');} state.phase='postRoll'; render(); scheduleAI(); return;} state.phase='postRoll'; render(); openCardShopModal(); return; }
+  if (tile.kind==='shop') { if (p.ai){if(p.tickets>=30&&p.cards.length<MAX_CARDS){p.tickets-=30;p.cards.push('remote');} state.phase='postRoll'; render(); scheduleAI(); return;} state.phase='postRoll'; render(); openCardShopModal(); return; }
   if (tile.kind==='arcade') { if (p.ai){p.tickets+=35; log(`🕹️ ${pName(pid)} +35🎫`); state.phase='postRoll'; render(); scheduleAI(); return;} state.phase='postRoll'; render(); openSpiritPop(false); return; }
   if (tile.kind==='bank') { if (p.ai){if(p.cash>700){p.cash-=300;p.bank+=300;} state.phase='postRoll'; render(); scheduleAI(); return;} state.phase='postRoll'; render(); openBankModal(); return; }
   if (tile.kind==='park') { p.cash+=state.pot; p.tickets+=25; showToast(`⛲️ +$${state.pot} +25🎫`); state.pot=100; state.phase='postRoll'; render(); scheduleAI(); return; }
-  if (tile.kind==='tax') { if (p.spirit?.k!=='wealth'){const a=tile.tax*(p.spirit?.k==='misfortune'?2:1); charge(pid,null,a,t(tile.zh,tile.en));} else showToast('🧧 $0 TAX!'); state.phase='postRoll'; render(); scheduleAI(); return; }
+  if (tile.kind==='tax') {
+    if (p.spirit?.k!=='wealth'){
+      const a=tile.tax*(p.spirit?.k==='misfortune'?2:1);
+      charge(pid,null,a,t(tile.zh,tile.en),false);
+      return;
+    } else showToast('🧧 $0 TAX!');
+    state.phase='postRoll'; render(); scheduleAI(); return;
+  }
   if (tile.p > 0) {
     const o = state.ownership[tile.id];
     if (!o) {
@@ -747,31 +886,296 @@ function resolveLanding(pid, rollSum) {
         setOwnSynced(tile.id, {...o, houses:o.houses+1, lm: o.lm || (bigLotFor(tile.id)?'mall':undefined)});
         showToast('🍀 FREE +1🏠'); state.phase='postRoll'; render(); scheduleAI(); return;
       }
-      if (!p.ai && tile.kind==='prop' && o.houses<5 && p.cash>=buildCost(tile.id)) {
+      if (!p.ai && canUpgradeTile(tile.id, pid)) {
         state.phase='ownUpgrade'; render(); return;
       }
       state.phase='postRoll'; render(); scheduleAI(); return;
     } else {
+      const ownerP = state.players[o.owner];
       if (p.spirit?.k==='land' && o.houses===0) { setOwnSynced(tile.id,{owner:pid,houses:0}); state.lastBought=tile.id; showToast('⛰️ FREE CLAIM!'); state.phase='postRoll'; render(); scheduleAI(); return; }
-      let rent = tile.kind==='prop' ? tile.r[Math.min(o.houses||0,5)] : (tile.kind==='transit'?50:rollSum*6);
-      if (bigLotFor(tile.id)) rent = Math.ceil(rent * 1.35);
-      if (o.lm === 'mall') rent = Math.ceil(rent * 1.25);
-      if (o.lm === 'energy') rent += rollSum * 15;
-      if (state.players[o.owner].spirit?.k==='wealth') rent = Math.ceil(rent*1.5);
-      if (p.spirit?.k==='wealth'||p.shield) { if (p.shield) p.shield=false; showToast(p.spirit?.k==='wealth'?'🧧 $0 RENT!':'🛡️ SHIELD!'); }
-      else { if (p.spirit?.k==='misfortune') rent*=2; charge(pid,o.owner,rent,tileTitle(tile.id)); }
-      state.phase='postRoll'; render(); scheduleAI(); return;
+
+      // Authentic Richman 4 Fun HD rule: Owner staying in Hotel or Clinic cannot collect rent!
+      if (ownerP.hotelStay > 0 || ownerP.clinic > 0) {
+        showToast(`🏨 ${t('地主住店/休养中，免租！','Owner away · $0!')}`);
+        log(`🏨 ${pName(o.owner)} ${t('正在住店/诊所休养，无法收取【'+tileTitle(tile.id)+'】租金！','is away — $0 rent at '+tileTitle(tile.id))}`);
+        state.phase='postRoll'; render(); scheduleAI(); return;
+      }
+
+      // 2-Tile Big Commercial Lot Special Rules (1–6 Spin Wheel for Hotel & Mall; Lab is Free!)
+      const big = bigLotFor(tile.id);
+      if (big && (o.houses||0) > 0) {
+        if (o.lm === 'lab') {
+          showToast(`🔬 ${t('研究所免收过路费！','Research Lab · Free!')}`);
+          log(`🔬 ${pName(pid)} ${t('参观了【'+tileTitle(tile.id)+'】糖果研究所（免收费）','visited '+tileTitle(tile.id)+' Lab (Free)')}`);
+          state.phase='postRoll'; render(); scheduleAI(); return;
+        }
+        if (o.lm === 'hotel' || o.lm === 'mall') {
+          if (p.spirit?.k==='wealth' || p.shield) {
+            if (p.shield) p.shield=false;
+            showToast(p.spirit?.k==='wealth'?'🧧 $0!':'🛡️ SHIELD!');
+            state.phase='postRoll'; render(); scheduleAI(); return;
+          }
+          const unit = wheelUnitRate(tile.id, o.lm, o.houses, o.owner, pid);
+          state.wheel = { tid: tile.id, vid: pid, oid: o.owner, lm: o.lm, lv: o.houses, unit, val: null, spinning: false };
+          state.phase = 'wheel';
+          render();
+          if (p.ai) setTimeout(()=>spinCommercialWheel(), 420);
+          return;
+        }
+      }
+
+      // Regular property / Same-street Contiguous Chain Combined Rent!
+      const chain = connectedStreetChain(tile.id);
+      let rent = combinedRent(tile.id, rollSum);
+      if (p.spirit?.k==='wealth'||p.shield) {
+        if (p.shield) p.shield=false;
+        showToast(p.spirit?.k==='wealth'?'🧧 $0 RENT!':'🛡️ SHIELD!');
+        state.phase='postRoll'; render(); scheduleAI(); return;
+      }
+      if (p.spirit?.k==='misfortune') rent *= 2;
+      let reason = tileTitle(tile.id);
+      if (chain.length > 1) {
+        const names = chain.map(id=>t(TILES[id].zh,TILES[id].en)).join('+');
+        reason = t(`🔗 连片×${chain.length}(${names})`, `🔗 Chain ×${chain.length}(${names})`);
+        showToast(`🔗 ${t('同街区连片×'+chain.length+' 合并收租 $'+rent,'Street Chain ×'+chain.length+' $'+rent)}!`);
+      }
+      charge(pid, o.owner, rent, reason, true);
+      return;
     }
   }
   state.phase='postRoll'; render(); scheduleAI();
 }
 
-function charge(pid,cid,amt,reason){
-  const p=state.players[pid];
-  if (p.cash<amt && p.bank>0) { const pull=Math.min(amt-p.cash,p.bank); p.bank-=pull; p.cash+=pull; }
-  const paid=Math.min(p.cash,amt); p.cash-=paid;
-  if (cid!==null){ state.players[cid].cash+=paid; showToast(`💸 -$${paid} → ${pName(cid)}`); log(`💸 ${pName(pid)} → ${pName(cid)} $${paid} (${reason})`); }
-  else { state.pot+=paid; showToast(`📰 -$${paid}`); log(`📰 ${pName(pid)} -$${paid} (${reason})`); }
+function spinCommercialWheel(forcedRoll=null) {
+  const w = state.wheel;
+  if (!w || w.spinning || w.val !== null) return;
+  const finalRoll = forcedRoll ? Math.max(1, Math.min(6, forcedRoll)) : (1 + Math.floor(Math.random() * 6));
+  if (forcedRoll) {
+    w.val = finalRoll; w.spinning = false;
+    finishCommercialWheel();
+    return;
+  }
+  w.spinning = true;
+  let step = 0;
+  clearInterval(wheelTimer);
+  wheelTimer = setInterval(()=>{
+    step++;
+    w.val = ((step - 1) % 6) + 1;
+    render();
+    if (step >= 12) {
+      clearInterval(wheelTimer);
+      w.spinning = false;
+      w.val = finalRoll;
+      render();
+      setTimeout(()=>finishCommercialWheel(), 750);
+    }
+  }, 65);
+}
+
+function finishCommercialWheel() {
+  const w = state.wheel;
+  if (!w) return;
+  const n = w.val || 1;
+  const total = w.unit * n;
+  const vp = state.players[w.vid], title = tileTitle(w.tid);
+  state.wheel = null;
+  if (w.lm === 'hotel') {
+    vp.hotelStay = n;
+    vp.hotelTile = w.tid;
+    showToast(`🏨 ${t('转出 '+n+' 天！住店 '+n+' 回合 · -$'+total,'Rolled '+n+'d! Hotel Stay · -$'+total)}`);
+    log(`🏨 ${pName(w.vid)} ${t('在【'+title+'】转出 '+n+' 天住店，房费 $'+w.unit+'×'+n+'=$'+total,'rolled '+n+'d at '+title+' ($'+total+')')}`);
+    charge(w.vid, w.oid, total, t(`${title} 住店${n}天`, `${title} ${n}d Stay`), true);
+  } else {
+    showToast(`🏬 ${t('转出 '+n+' 倍消费！-$'+total,'Rolled '+n+'× Spree! -$'+total)}`);
+    log(`🏬 ${pName(w.vid)} ${t('在【'+title+'】转出 '+n+' 倍狂买，消费 $'+w.unit+'×'+n+'=$'+total,'rolled '+n+'× spree at '+title+' ($'+total+')')}`);
+    charge(w.vid, w.oid, total, t(`${title} 购物${n}倍`, `${title} ${n}× Mall`), true);
+  }
+}
+
+// Authentic Debt Liquidation + Forced Property Auction + Bankruptcy (ZERO -$0 Zombies!)
+function charge(pid, cid, amt, reason, isRent=true) {
+  const p = state.players[pid];
+  if (amt <= 0) { state.phase='postRoll'; render(); scheduleAI(); return; }
+  // Step 1: Auto-withdraw shortfall from Bank Deposit
+  if (p.cash < amt && p.bank > 0) {
+    const pull = Math.min(amt - p.cash, p.bank);
+    p.bank -= pull; p.cash += pull;
+    log(`🏦 ${pName(pid)} ${t('自动提取银行存款 $'+pull+' 抵付账单','auto-withdrew $'+pull+' from Bank')}`);
+  }
+  if (p.cash >= amt) {
+    p.cash -= amt;
+    if (cid !== null) {
+      state.players[cid].cash += amt;
+      showToast(`💸 -$${amt} → ${pName(cid)}`);
+      log(`💸 ${pName(pid)} → ${pName(cid)} $${amt} (${reason})`);
+    } else {
+      state.pot += amt;
+      showToast(`📰 -$${amt}`);
+      log(`📰 ${pName(pid)} -$${amt} (${reason})`);
+    }
+    state.debt = null;
+    state.phase = 'postRoll';
+    render();
+    scheduleAI();
+    return;
+  }
+  // Step 2: Insufficient Cash -> Enter Debt Liquidation / Forced Land Auction Phase!
+  state.debt = { pid, cid, amt, reason, isRent };
+  state.phase = 'debt';
+  log(`⚠️ ${pName(pid)} ${t('现金不足！需筹集 $'+amt+'（现仅 $'+p.cash+'），启动资产清算/拍卖土地！','short on cash! Needs $'+amt+' (has $'+p.cash+') — forced liquidation!')}`);
+  render();
+  if (p.ai) setTimeout(()=>resolveAIDebtStep(), 450);
+}
+
+function liquidateStocksFor(pid, targetAmt){
+  const p = state.players[pid];
+  for (const st of state.stocks) {
+    if (p.cash >= targetAmt) break;
+    const sh = st.hold[pid] || 0;
+    if (sh > 0) {
+      const gain = sh * st.price;
+      st.hold[pid] = 0; p.cash += gain;
+      log(`📈 ${pName(pid)} ${t('抛售 '+sh+' 股'+st.zh+'，回笼 +$'+gain,'sold '+sh+' '+st.en+' (+$'+gain+')')}`);
+    }
+  }
+}
+
+function resolveAIDebtStep(){
+  const d = state.debt;
+  if (!d || state.phase !== 'debt') return;
+  const p = state.players[d.pid];
+  // 1. Reactive shield if AI has one
+  const sIdx = d.isRent ? p.cards.indexOf('shield') : -1;
+  if (sIdx >= 0) {
+    p.cards.splice(sIdx, 1);
+    showToast(`🛡️ ${pName(d.pid)} ${t('紧急免租护盾！','Rent Shield!')}`);
+    log(`🛡️ ${pName(d.pid)} ${t('亮出免租护盾抵消租金！','blocked rent with Shield!')}`);
+    state.debt = null; state.phase = 'postRoll'; render(); scheduleAI(); return;
+  }
+  // 2. Sell stocks
+  liquidateStocksFor(d.pid, d.amt);
+  if (p.cash >= d.amt) { charge(d.pid, d.cid, d.amt, d.reason, d.isRent); return; }
+  // 3. Forced Auction of lowest-value owned land!
+  const anchors = uniqueOwnedAnchors(d.pid);
+  if (anchors.length > 0) {
+    anchors.sort((a,b)=>propertyLiquidationValue(a)-propertyLiquidationValue(b));
+    const anchor = anchors[0];
+    const reserve = propertyLiquidationValue(anchor);
+    const bidPrice = Math.max(reserve, Math.round(reserve * 1.05 / 10) * 10);
+    const human = state.players[0];
+    // If human is solvent & not the debtor, offer human a 1-tap Forced Auction chance!
+    if (!human.bankrupt && human.id !== d.pid && human.cash >= bidPrice) {
+      state.forcedBid = { anchor, debtorId: d.pid, bidPrice, reserve };
+      state.phase = 'forcedAuction';
+      render();
+      return;
+    }
+    executeAutoAuctionSale(anchor, d.pid);
+    if (state.phase === 'debt') setTimeout(()=>resolveAIDebtStep(), 350);
+    return;
+  }
+  // 4. All assets gone & still short -> Real Bankruptcy!
+  declareBankruptcy();
+}
+
+function acceptForcedAuctionBid(){
+  const fb = state.forcedBid;
+  if (!fb) return;
+  const human = state.players[0], debtor = state.players[fb.debtorId];
+  const o = state.ownership[fb.anchor];
+  if (human.cash >= fb.bidPrice && o) {
+    human.cash -= fb.bidPrice;
+    debtor.cash += fb.bidPrice;
+    setOwnSynced(fb.anchor, { ...o, owner: human.id });
+    state.lastBought = fb.anchor;
+    showToast(`🔨 ${t('拍下 '+tileTitle(fb.anchor)+'!','Won '+tileTitle(fb.anchor)+'!')}`);
+    log(`🔨 ${pName(0)} ${t('法拍以 $'+fb.bidPrice+' 拍下 '+pName(fb.debtorId)+' 的【'+tileTitle(fb.anchor)+'】！','won auction for '+tileTitle(fb.anchor)+' ($'+fb.bidPrice+')!')}`);
+  }
+  state.forcedBid = null;
+  state.phase = 'debt';
+  const d = state.debt;
+  if (d && debtor.cash >= d.amt) { charge(d.pid, d.cid, d.amt, d.reason, d.isRent); }
+  else { render(); if (debtor.ai) setTimeout(()=>resolveAIDebtStep(), 350); }
+}
+
+function declineForcedAuctionBid(){
+  const fb = state.forcedBid;
+  if (!fb) return;
+  state.forcedBid = null;
+  state.phase = 'debt';
+  executeAutoAuctionSale(fb.anchor, fb.debtorId);
+  if (state.phase === 'debt' && state.players[fb.debtorId].ai) setTimeout(()=>resolveAIDebtStep(), 350);
+}
+
+function executeAutoAuctionSale(anchor, debtorId){
+  const o = state.ownership[anchor];
+  if (!o || o.owner !== debtorId) return;
+  const debtor = state.players[debtorId];
+  const reserve = propertyLiquidationValue(anchor);
+  const bidPrice = Math.max(reserve, Math.round(reserve * 1.05 / 10) * 10);
+  const title = tileTitle(anchor);
+  const buyer = activePlayers().filter(x=>x.id!==debtorId && x.id!==0 && x.cash>=bidPrice+150).sort((a,b)=>b.cash-a.cash)[0];
+  if (buyer) {
+    buyer.cash -= bidPrice; debtor.cash += bidPrice;
+    setOwnSynced(anchor, { ...o, owner: buyer.id });
+    showToast(`🔨 ${pName(buyer.id)} ${t('法拍买下 '+title,'bought '+title)}`);
+    log(`🔨 ${pName(buyer.id)} ${t('以 $'+bidPrice+' 法拍买下 '+pName(debtorId)+' 的【'+title+'】抵债！','won auction for '+title+' ($'+bidPrice+')!')}`);
+  } else {
+    setOwnSynced(anchor, null);
+    debtor.cash += reserve;
+    showToast(`🏚️ ${t('变卖 '+title+' +$'+reserve,'Sold '+title+' +$'+reserve)}`);
+    log(`🏚️ ${pName(debtorId)} ${t('强制变卖【'+title+'】回笼 +$'+reserve+'（变回灰色空地）','liquidated '+title+' (+$'+reserve+', back to gray lot)')}`);
+  }
+  const d = state.debt;
+  if (d && d.pid === debtorId && debtor.cash >= d.amt) {
+    charge(d.pid, d.cid, d.amt, d.reason, d.isRent);
+  } else {
+    render();
+  }
+}
+
+function humanLiquidateProperty(anchor){
+  const d = state.debt;
+  if (!d) return;
+  executeAutoAuctionSale(anchor, d.pid);
+}
+
+function humanSellAllStocksForDebt(){
+  const d = state.debt;
+  if (!d) return;
+  liquidateStocksFor(d.pid, d.amt);
+  if (state.players[d.pid].cash >= d.amt) charge(d.pid, d.cid, d.amt, d.reason, d.isRent);
+  else render();
+}
+
+function declareBankruptcy(){
+  const d = state.debt;
+  if (!d) return;
+  const p = state.players[d.pid];
+  liquidateStocksFor(d.pid, 9999999);
+  p.cash += p.bank; p.bank = 0;
+  for (const anchor of uniqueOwnedAnchors(d.pid)) {
+    p.cash += propertyLiquidationValue(anchor);
+    setOwnSynced(anchor, null);
+  }
+  const rem = Math.max(0, p.cash);
+  p.cash = 0; p.bankrupt = true; p.hotelStay = 0; p.clinic = 0; p.spirit = null; p.cards = [];
+  if (d.cid !== null && !state.players[d.cid].bankrupt) {
+    state.players[d.cid].cash += rem;
+    log(`💔 ${pName(d.pid)} ${t('资产耗尽正式破产淘汰！余款 $'+rem+' 赔付给 '+pName(d.cid),'went BANKRUPT! Remaining $'+rem+' paid to '+pName(d.cid))}`);
+  } else {
+    log(`💔 ${pName(d.pid)} ${t('正式破产淘汰！名下空地全部回收！','went BANKRUPT and was eliminated!')}`);
+  }
+  showToast(`💀 ${pName(d.pid)} ${t('破产淘汰！','BANKRUPT!')}`);
+  state.debt = null;
+  const alive = activePlayers();
+  if (alive.length <= 1) {
+    state.winner = alive[0]?.id ?? 0;
+    state.phase = 'gameOver';
+    render();
+    return;
+  }
+  advanceTurn();
 }
 
 function buyCurrent(){
@@ -785,28 +1189,40 @@ function buyCurrent(){
 function skipBuy(){ state.phase='postRoll'; render(); scheduleAI(); }
 
 function upgradeTile(tid, lmKey=null){
-  const p=state.players[state.cur], tile=TILES[tid], o=state.ownership[tid];
-  if (!o||o.owner!==p.id||tile.kind!=='prop'||o.houses>=5) return;
-  const cost=buildCost(tid); if (p.cash<cost) return;
+  const p=state.players[state.cur], o=state.ownership[tid];
+  if (!canUpgradeTile(tid, p.id)) return;
+  const cost=buildCost(tid);
   p.cash-=cost;
+  state.upgradedThisTurn = true;
   const newLv = (o.houses||0) + 1;
   const big = bigLotFor(tid);
   const chosenLm = big ? (lmKey || o.lm || 'mall') : (newLv>=5 ? (lmKey || 'mall') : o.lm);
   setOwnSynced(tid, {...o, houses:newLv, lm:chosenLm});
   if (chosenLm === 'lab') p.tickets += 20;
-  showToast((chosenLm ? lmDef(chosenLm).em+' ' : '🏠 ')+`${tileTitle(tid)} Lv.${newLv}!`);
-  log(`🏠 ${pName(p.id)} ${t('升级了','upgraded')} ${tileTitle(tid)} → Lv.${newLv}`);
+  showToast((chosenLm ? lmDef(chosenLm).em+' ' : '🏠 ')+`${tileTitle(tid)} Lv.${newLv} (-$${cost})!`);
+  log(`🏠 ${pName(p.id)} ${t('花 $'+cost+' 升级了','spent $'+cost+' to upgrade')} ${tileTitle(tid)} → Lv.${newLv}`);
   if (state.phase==='ownUpgrade') state.phase='postRoll';
   render();
 }
 function skipOwnUp(){ state.phase='postRoll'; render(); }
 
 function endTurn(){
+  if (state.phase !== 'postRoll') return;
   const p=state.players[state.cur];
   if (p.spirit && --p.spirit.turns<=0) p.spirit=null;
-  state.usedCard=false;
-  const next=(state.cur+1)%4;
-  if (next<=state.cur) {
+  advanceTurn();
+}
+
+function advanceTurn(){
+  state.upgradedThisTurn = false;
+  let next = (state.cur + 1) % state.players.length;
+  let wrapped = next <= state.cur;
+  for (let i=0; i<state.players.length; i++){
+    if (!state.players[next].bankrupt) break;
+    next = (next + 1) % state.players.length;
+    if (next === 0) wrapped = true;
+  }
+  if (wrapped) {
     state.round++;
     for (const st of state.stocks) {
       st.prev=st.price;
@@ -823,34 +1239,122 @@ function endTurn(){
 
 function scheduleAI(){
   clearTimeout(aiTimer);
-  const p=state.players[state.cur]; if (!p.ai) return;
+  if (state.winner !== null) return;
+  const p=state.players[state.cur]; if (!p || !p.ai || p.bankrupt) return;
   aiTimer=setTimeout(()=>{
     if (state.phase==='preRoll') doRoll();
     else if (state.phase==='buyOrAuction') { if (p.cash>=lotPrice(p.pos)+120) buyCurrent(); else skipBuy(); }
     else if (state.phase==='postRoll') {
-      const o=state.ownership[p.pos], tile=TILES[p.pos];
-      if (o&&o.owner===p.id&&tile.kind==='prop'&&o.houses<5&&p.cash>=buildCost(p.pos)+200) upgradeTile(p.pos, 'mall');
+      if (canUpgradeTile(p.pos, p.id) && p.cash>=buildCost(p.pos)+200) {
+        const pref = p.id===1 ? 'hotel' : 'mall';
+        upgradeTile(p.pos, pref);
+      }
       endTurn();
     }
-  }, 500);
+  }, 480);
 }
 
-function playCard(idx){
+// Authentic Richman 4 Fun HD Card System:
+// Playable BOTH BEFORE AND AFTER rolling, UNLIMITED per turn, Hand Cap = 20, WITH interactive target pickers!
+function openCardAction(idx){
+  const p = state.players[state.cur], k = p.cards[idx];
+  if (!k || p.ai) return;
+  // Reactive shield during debt
+  if (k==='shield' && state.phase==='debt' && state.debt?.isRent && state.debt.pid===p.id) {
+    p.cards.splice(idx, 1);
+    state.debt = null; state.phase = 'postRoll';
+    showToast('🛡️ ' + t('紧急免租护盾生效！本次 $0！','Reactive Rent Shield! $0!'));
+    log(`🛡️ ${pName(p.id)} ${t('在欠费关头使用【免租护盾】，本次免租！','used Rent Shield during debt!')}`);
+    render(); return;
+  }
+  if (state.phase!=='preRoll' && state.phase!=='postRoll') return;
+
+  // Instant self/global cards fire immediately on 1 tap!
+  if (['shield','equalize','wealth','red','black'].includes(k)) {
+    executeCard(idx, null);
+    return;
+  }
+  const c = cardDef(k);
+  let body = '';
+  if (k === 'remote') {
+    body = `<p style="font-size:12px;font-weight:800;color:var(--ink-soft)">${t('选择精准步数（掷骰前立刻生效，掷骰后留给下次掷骰）：','Pick exact steps (applies now or on your next roll):')}</p>
+      <div class="picker-grid">${Array.from({length:12},(_,i)=>i+1).map(n=>{
+        const dest = TILES[(p.pos+n)%40];
+        return `<button class="c-btn sky" style="padding:7px 4px" onclick="executeCard(${idx},${n});closeModal()">${n} ${dest.em}</button>`;
+      }).join('')}</div>`;
+  } else if (k === 'roadblock' || k === 'bomb') {
+    body = `<p style="font-size:12px;font-weight:800;color:var(--ink-soft)">${t('选择前方 1–10 格放置位置：','Pick tile 1–10 steps ahead:')}</p>
+      <div class="picker-grid-2">${Array.from({length:10},(_,i)=>i+1).map(off=>{
+        const tid=(p.pos+off)%40;
+        return `<button class="c-btn ${k==='bomb'?'':'sunny'}" style="padding:6px 8px;color:${k==='bomb'?'#fff':'var(--ink)'}" onclick="executeCard(${idx},${tid});closeModal()">+${off} ${TILES[tid].em} ${tileTitle(tid)}</button>`;
+      }).join('')}</div>`;
+  } else if (k === 'turtle' || k === 'banish') {
+    const targets = activePlayers();
+    body = `<p style="font-size:12px;font-weight:800;color:var(--ink-soft)">${t('选择作用角色（含自己与对手）：','Choose target player:')}</p>
+      <div class="picker-grid-2">${targets.map(tp=>`<button class="c-btn mint" onclick="executeCard(${idx},${tp.id});closeModal()">${pName(tp.id)} ${tp.spirit?SPIRITS[tp.spirit.k].em:''}</button>`).join('')}</div>`;
+  } else if (k === 'upgrade') {
+    const mine = uniqueOwnedAnchors(p.id).filter(id=>TILES[id].kind==='prop' && (state.ownership[id].houses||0)<5);
+    body = mine.length
+      ? `<p style="font-size:12px;font-weight:800;color:var(--ink-soft)">${t('选择免费加盖 1 级的自家地产：','Pick property to upgrade FREE:')}</p>
+         <div class="picker-grid-2">${mine.map(id=>`<button class="c-btn mint" onclick="executeCard(${idx},${id});closeModal()">🏗️ ${tileTitle(id)} (Lv.${state.ownership[id].houses||0})</button>`).join('')}</div>`
+      : `<p style="font-size:12.5px;font-weight:900;color:var(--coral)">${t('你目前还没有可升级的自有地块哦！','No upgradable properties owned yet!')}</p>`;
+  } else if (k === 'monster') {
+    const targets = Object.entries(state.ownership).filter(([,o])=>o.owner!==p.id && (o.houses||0)>0).map(([id])=>+id);
+    const uniq = [...new Set(targets.map(id=>bigLotFor(id)?bigLotFor(id).t1:id))];
+    body = uniq.length
+      ? `<p style="font-size:12px;font-weight:800;color:var(--ink-soft)">${t('选择要召唤恐龙踩扁 2 级的对手建筑：','Pick rival building to stomp -2 levels:')}</p>
+         <div class="picker-grid-2">${uniq.map(id=>`<button class="c-btn" onclick="executeCard(${idx},${id});closeModal()">🦖 ${tileTitle(id)} (Lv.${state.ownership[id].houses})</button>`).join('')}</div>`
+      : `<p style="font-size:12.5px;font-weight:900;color:var(--coral)">${t('对手目前还没有盖起建筑可拆哦！','No rival buildings to stomp yet!')}</p>`;
+  }
+  document.getElementById('modalRoot').innerHTML=`<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal" style="text-align:center">
+    <div style="font-size:38px">${c.em}</div><h3>${t(c.zh,c.en)}</h3>${body}
+    <div style="margin-top:10px"><button class="c-btn white" onclick="closeModal()">${t('取消','Cancel')}</button></div>
+  </div></div>`;
+}
+
+function executeCard(idx, arg){
   const p=state.players[state.cur], k=p.cards[idx];
-  if (!k||state.usedCard||state.phase!=='preRoll'||p.ai) return;
-  p.cards.splice(idx,1); state.usedCard=true;
-  if (k==='remote'){ p.remote=6; showToast('🎯 遥控 6 步!'); }
-  else if (k==='turtle'){ state.players[(p.id+1)%4].turtle+=3; showToast('🐢 乌龟卡生效!'); }
-  else if (k==='roadblock'){ state.roadblocks.add((p.pos+4)%40); showToast('🚧 路障已放!'); }
-  else if (k==='bomb'){ state.bombs.add((p.pos+5)%40); showToast('💣 炸弹已埋!'); }
-  else if (k==='shield'){ p.shield=true; showToast('🛡️ 免租护盾!'); }
-  else if (k==='equalize'){ const avg=Math.floor(state.players.reduce((s,x)=>s+x.cash,0)/4); state.players.forEach(x=>x.cash=avg); showToast(`⚖️ 全员 $${avg}!`); }
-  else if (k==='upgrade'){ const m=Object.entries(state.ownership).find(([,o])=>o.owner===p.id&&o.houses<5); if(m){setOwnSynced(+m[0],{...m[1],houses:m[1].houses+1});showToast('🏗️ 免费升级!');} }
-  else if (k==='monster'){ const r=Object.entries(state.ownership).find(([,o])=>o.owner!==p.id&&o.houses>0); if(r){setOwnSynced(+r[0],{...r[1],houses:Math.max(0,r[1].houses-2)});showToast('🦖 恐龙拆屋!');} }
-  else if (k==='red'){ state.stocks[0].red+=2; showToast('📈 糖果食品红卡涨停!'); }
+  if (!k || p.ai || (state.phase!=='preRoll' && state.phase!=='postRoll')) return;
+  if (k==='remote'){
+    const steps = arg || 6; p.remote = steps;
+    showToast(`🎯 ${t('遥控 '+steps+' 步已锁定！','Remote '+steps+' armed!')}`);
+  } else if (k==='turtle'){
+    const tid = (arg!==null && arg!==undefined) ? arg : (activePlayers().find(x=>x.id!==p.id)?.id ?? p.id);
+    state.players[tid].turtle += 3;
+    showToast(`🐢 ${pName(tid)} ${t('乌龟慢步 3 回合！','Turtle 3 turns!')}`);
+  } else if (k==='roadblock'){
+    const tid = (arg!==null && arg!==undefined) ? arg : (p.pos+4)%40;
+    state.roadblocks.add(tid); showToast(`🚧 ${t('路障已放置于 '+tileTitle(tid),'Roadblock on '+tileTitle(tid))}`);
+  } else if (k==='bomb'){
+    const tid = (arg!==null && arg!==undefined) ? arg : (p.pos+5)%40;
+    state.bombs.add(tid); showToast(`💣 ${t('定时炸弹已埋于 '+tileTitle(tid),'Bomb on '+tileTitle(tid))}`);
+  } else if (k==='shield'){
+    p.shield = true; showToast(`🛡️ ${t('免租护盾已开启！','Rent Shield active!')}`);
+  } else if (k==='equalize'){
+    const al = activePlayers();
+    const avg = Math.floor(al.reduce((s,x)=>s+x.cash,0)/al.length);
+    al.forEach(x=>x.cash=avg); showToast(`⚖️ ${t('全员现金均富为 $'+avg,'Equalized cash to $'+avg)}!`);
+  } else if (k==='upgrade'){
+    const tid = arg ?? uniqueOwnedAnchors(p.id).find(id=>TILES[id].kind==='prop' && (state.ownership[id].houses||0)<5);
+    if (tid===undefined || !state.ownership[tid]) return;
+    const o = state.ownership[tid];
+    setOwnSynced(tid, {...o, houses:o.houses+1, lm: o.lm || (bigLotFor(tid)?'mall':undefined)});
+    showToast(`🏗️ ${tileTitle(tid)} ${t('免费加盖 +1 级！','FREE +1 Lv!')}`);
+  } else if (k==='monster'){
+    const tid = arg ?? Object.entries(state.ownership).find(([,o])=>o.owner!==p.id && o.houses>0)?.[0];
+    if (tid===undefined || !state.ownership[+tid]) return;
+    const o = state.ownership[+tid];
+    const nh = Math.max(0, o.houses-2);
+    setOwnSynced(+tid, {...o, houses:nh, lm: nh===0?undefined:o.lm});
+    showToast(`🦖 ${tileTitle(+tid)} ${t('被踩扁 2 级！','stomped -2 Lv!')}`);
+  } else if (k==='red'){ state.stocks[0].red+=2; showToast('📈 糖果食品红卡涨停!'); }
   else if (k==='black'){ state.stocks[1].black+=2; showToast('📉 云端电车黑卡跌停!'); }
-  else if (k==='banish'){ p.spirit=null; showToast('🔔 送神成功!'); }
-  else if (k==='wealth'){ p.spirit={k:'wealth',turns:3}; showToast('🧧 小财神附身!'); }
+  else if (k==='banish'){
+    const tid = (arg!==null && arg!==undefined) ? arg : p.id;
+    state.players[tid].spirit = null;
+    showToast(`🔔 ${t('送走了 '+pName(tid)+' 身上的神明！','Banished spirit from '+pName(tid))}`);
+  } else if (k==='wealth'){ p.spirit={k:'wealth',turns:3}; showToast('🧧 小财神附身!'); }
+  p.cards.splice(idx, 1);
   log(`${cardDef(k).em} ${pName(p.id)} ${t('发动了【'+cardDef(k).zh+'】','played '+cardDef(k).en)}`);
   render();
 }
@@ -882,15 +1386,15 @@ window.tradeStock=(i,d)=>{
 function openCardShopModal(){
   const p=state.players[state.cur];
   document.getElementById('modalRoot').innerHTML=`<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal">
-    <h3>🏪 ${t('奇妙卡片屋','Wonder Card Shop')} · 🎫 ${p.tickets}</h3>
+    <h3>🏪 ${t('奇妙卡片屋','Wonder Card Shop')} · 🎫 ${p.tickets} · 🎴 ${p.cards.length}/${MAX_CARDS}</h3>
     <div class="shop-grid">${CARDS.map(c=>`<div class="stock-row" style="background:${c.bg};margin:0;text-align:center">
       <div style="font-size:24px">${c.em}</div><div style="font-size:12px;font-weight:900">${t(c.zh,c.en)}</div>
-      <button class="c-btn" style="margin-top:5px;padding:4px 9px;font-size:11px" ${p.tickets>=c.cost&&p.cards.length<6?'':'disabled'} onclick="buyShop('${c.k}')">🎫 ${c.cost}</button>
+      <button class="c-btn" style="margin-top:5px;padding:4px 9px;font-size:11px" ${p.tickets>=c.cost&&p.cards.length<MAX_CARDS?'':'disabled'} onclick="buyShop('${c.k}')">🎫 ${c.cost}</button>
     </div>`).join('')}</div>
     <div style="text-align:center;margin-top:12px"><button class="c-btn mint" onclick="closeModal()">${t('离开卡片屋','Leave Shop')}</button></div>
   </div></div>`;
 }
-window.buyShop=k=>{ const p=state.players[state.cur], c=cardDef(k); if(p.tickets<c.cost||p.cards.length>=6)return; p.tickets-=c.cost; p.cards.push(k); showToast(`${c.em} ${t('购入成功!','Bought!')}`); render(); openCardShopModal(); };
+window.buyShop=k=>{ const p=state.players[state.cur], c=cardDef(k); if(p.tickets<c.cost||p.cards.length>=MAX_CARDS)return; p.tickets-=c.cost; p.cards.push(k); showToast(`${c.em} ${t('购入成功!','Bought!')}`); render(); openCardShopModal(); };
 
 function openBankModal(){
   const p=state.players[state.cur];
@@ -935,12 +1439,29 @@ function openSpiritPop(practice){
 
 function openTileModal(tid){
   const tile=TILES[tid], o=state.ownership[tid], p=state.players[state.cur], big=bigLotFor(tid);
-  const canUp=o&&o.owner===p.id&&!p.ai&&tile.kind==='prop'&&o.houses<5&&p.cash>=buildCost(tid);
+  const canUp = !p.ai && canUpgradeTile(tid, p.id);
+  const chain = (o && tile.kind==='prop') ? connectedStreetChain(tid) : [tid];
+  const rentNow = o ? combinedRent(tid, 6) : (tile.r ? tile.r[0] : 0);
+  const nextCost = buildCost(tid);
+  const isOwnerNotHere = o && o.owner===p.id && !p.ai && tile.kind==='prop' && (o.houses||0)<5 && !canUp;
+  let hint = '';
+  if (isOwnerNotHere) {
+    hint = state.upgradedThisTurn
+      ? `<div style="font-size:11.5px;font-weight:900;color:#D97706;margin-bottom:8px">✅ ${t('本回合已升级过 1 次（每次经过自家地产限升 1 级）','Already upgraded once this visit')}</div>`
+      : (!linkedIds(p.pos).includes(tid)
+        ? `<div style="font-size:11.5px;font-weight:900;color:#D97706;margin-bottom:8px">📍 ${t('只有经过/踩到此地块时才能升级 1 级哦','Land on this lot to upgrade once per visit')}</div>`
+        : `<div style="font-size:11.5px;font-weight:900;color:var(--coral);margin-bottom:8px">💵 ${t('现金不足（升级费 $'+nextCost+'）','Need $'+nextCost+' to upgrade')}</div>`);
+  }
+  const chainRow = (chain.length > 1)
+    ? `<div style="font-size:12px;font-weight:900;color:#D97706;margin-bottom:6px">🔗 ${t('同街区连片 ×'+chain.length+' 合并收租：$'+rentNow,'Street Chain ×'+chain.length+' Rent: $'+rentNow)}</div>`
+    : (o && tile.kind==='prop' ? `<div style="font-size:12px;font-weight:800;color:#059669;margin-bottom:6px">💰 ${t('当前租金：$'+rentNow+' · 下级升级费：$'+nextCost+'（递增）','Rent: $'+rentNow+' · Next Upgrade: $'+nextCost)}</div>` : '');
+
   document.getElementById('modalRoot').innerHTML=`<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal" style="text-align:center">
     <div style="font-size:38px">${big?'🏗️':tile.em}</div><h3>${tileTitle(tid)}</h3>
     <p style="font-size:12.5px;font-weight:800;color:var(--ink-soft)">${o?`${t('地主','Owner')}: ${pName(o.owner)} · Lv.${o.houses||0}${o.lm?' ('+t(lmDef(o.lm).zh,lmDef(o.lm).en)+')':''}`:(lotPrice(tid)?`$${lotPrice(tid)} (${t('灰色空地','Gray Unowned Lot')})`:'')}</p>
+    ${chainRow}${hint}
     <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-      ${canUp?(big && !o.lm ? LANDMARKS.map(lm=>`<button class="c-btn sky" onclick="upgradeTile(${tid},'${lm.k}');closeModal()">${lm.em} ${t(lm.zh,lm.en)} ($${buildCost(tid)})</button>`).join('') : `<button class="c-btn mint" onclick="upgradeTile(${tid});openTileModal(${tid})">🏠 ${t('升级','Upgrade')} ($${buildCost(tid)})</button>`):''}
+      ${canUp?(big && !o.lm ? LANDMARKS.map(lm=>`<button class="c-btn sky" onclick="upgradeTile(${tid},'${lm.k}');closeModal()">${lm.em} ${t(lm.zh,lm.en)} ($${nextCost})</button>`).join('') : `<button class="c-btn mint" onclick="upgradeTile(${tid});closeModal()">🏠 ${t('升级 1 级','Upgrade +1')} ($${nextCost})</button>`):''}
       <button class="c-btn white" onclick="closeModal()">${t('关闭','Close')}</button>
     </div>
   </div></div>`;
@@ -972,7 +1493,6 @@ function render(){
   renderIsometricMapSVG();
 
   let overlay = '';
-  // Floating spirits/bombs/roadblocks on gray road + 1-tile plot badges
   for (const n of NODES) {
     const tile = TILES[n.id], o = state.ownership[n.id];
     const zRoad = n.rDepth * 10 + 2;
@@ -991,16 +1511,21 @@ function render(){
         if (!o) {
           overlay += `<div class="plot-badge" style="left:${n.px}px;top:${n.py-2}px;z-index:${zPlot}"><div class="gray-nm">${t(tile.zh,tile.en)}</div><div class="gray-price">$${tile.p}</div></div>`;
           if (targetTid === n.id) overlay += `<div class="plot-badge" style="left:${n.px}px;top:${n.py-44}px;z-index:${zPlot+20}"><div class="buy-callout">👇 ${t('买下','BUY')} $${tile.p}!</div></div>`;
-        } else if ((o.houses||0) === 0) {
+        } else {
           const op = state.players[o.owner];
-          overlay += `<div class="plot-badge" style="left:${n.px}px;top:${n.py-12}px;z-index:${zPlot}"><img class="owner-totem" style="outline-color:${op.color}" src="${AVA_IMG[op.key]}"><div class="shop-tag" style="background:${op.color};margin-top:-4px">${t(op.zh.replace('你 · ',''),op.en.replace('You · ',''))}</div></div>`;
-          if (state.lastBought === n.id) overlay += `<div class="plot-badge" style="left:${n.px}px;top:${n.py-52}px;z-index:${zPlot+20}"><div class="bought-callout" style="background:${op.color}">✨ ${t('已购入!','OWNED!')}</div></div>`;
+          const ch = connectedStreetChain(n.id);
+          const chTag = ch.length > 1 ? `<div class="chain-pill">🔗×${ch.length}</div>` : '';
+          if ((o.houses||0) === 0) {
+            overlay += `<div class="plot-badge" style="left:${n.px}px;top:${n.py-12}px;z-index:${zPlot}"><img class="owner-totem" style="outline-color:${op.color}" src="${AVA_IMG[op.key]}"><div class="shop-tag" style="background:${op.color};margin-top:-4px">${t(op.zh.replace('你 · ',''),op.en.replace('You · ',''))}</div>${chTag}</div>`;
+            if (state.lastBought === n.id) overlay += `<div class="plot-badge" style="left:${n.px}px;top:${n.py-52}px;z-index:${zPlot+20}"><div class="bought-callout" style="background:${op.color}">✨ ${t('已购入!','OWNED!')}</div></div>`;
+          } else if (ch.length > 1) {
+            overlay += `<div class="plot-badge" style="left:${n.px}px;top:${n.py+16}px;z-index:${zPlot+1}">${chTag}</div>`;
+          }
         }
       }
     }
   }
 
-  // 4 Fused 2-Tile Big Commercial Lot badges!
   for (const lot of BIG_LOTS) {
     const n1 = NODES[lot.t1], n2 = NODES[lot.t2];
     const mx = (n1.px + n2.px) * 0.5, my = (n1.py + n2.py) * 0.5;
@@ -1019,9 +1544,10 @@ function render(){
     }
   }
 
-  // Full-Body Standing Chibi Pawns on the Gray Road!
-  for (const p of state.players) {
-    const n = NODES[p.pos], peers = state.players.filter(x=>x.pos===p.pos), idx = peers.findIndex(x=>x.id===p.id);
+  // Only render active (non-bankrupt) players on the road!
+  const alive = activePlayers();
+  for (const p of alive) {
+    const n = NODES[p.pos], peers = alive.filter(x=>x.pos===p.pos), idx = peers.findIndex(x=>x.id===p.id);
     const dx = peers.length>1 ? (idx%2===0?-26:26) : 0, dy = peers.length>2 ? (idx<2?-12:12) : 0;
     const isTurn = p.id === state.cur;
     const zPawn = n.rDepth * 10 + (isTurn ? 9 : 7);
@@ -1030,7 +1556,7 @@ function render(){
       <img class="pawn-sprite" src="${PAWN_IMG[p.key]}">
       ${isTurn?`<div class="pawn-floor-ring" style="background:${p.color}44"></div>`:''}
       <div class="pawn-shadow"></div>
-      ${p.spirit?`<div class="pawn-sp">${SPIRITS[p.spirit.k].em}</div>`:''}
+      ${p.hotelStay>0?`<div class="pawn-sp">🏨</div>`:(p.spirit?`<div class="pawn-sp">${SPIRITS[p.spirit.k].em}</div>`:'')}
     </div>`;
   }
   document.getElementById('isoInteractive').innerHTML = overlay;
@@ -1040,7 +1566,7 @@ function render(){
   plateEl.innerHTML = `
     <div class="char-pic"><img src="${AVA_IMG[cur.key]}"></div>
     <div>
-      <div class="char-row1"><span class="char-name">${pName(cur.id)}</span><span class="day-pill">${t('第'+state.round+'天','Day '+state.round)}</span>${cur.spirit?`<span class="day-pill" style="background:#fff">${SPIRITS[cur.spirit.k].em}${cur.spirit.turns}</span>`:''}</div>
+      <div class="char-row1"><span class="char-name">${pName(cur.id)}</span><span class="day-pill">${t('第'+state.round+'天','Day '+state.round)}</span>${cur.hotelStay>0?`<span class="day-pill" style="background:#FFE4E6;color:#E11D48">🏨${cur.hotelStay}d</span>`:''}${cur.spirit?`<span class="day-pill" style="background:#fff">${SPIRITS[cur.spirit.k].em}${cur.spirit.turns}</span>`:''}</div>
       <div class="money-row">
         <span class="m-tag" style="background:#A7F3D0">💵 $${cur.cash}</span>
         <span class="m-tag" style="background:#BFDBFE">🏦 $${cur.bank}</span>
@@ -1050,13 +1576,16 @@ function render(){
 
   document.getElementById('newsTicker').textContent = '📰 ' + (state.feed[0]||'');
   document.getElementById('rivalsRow').innerHTML = state.players.filter(x=>x.id!==cur.id).map(r=>`
-    <div class="rival-chip" onclick="panToPlayer(${r.id})"><img src="${AVA_IMG[r.key]}"><div><div style="font-size:10.5px;font-weight:900">$${r.cash}</div><div style="font-size:8.5px;color:var(--ink-soft);font-weight:800">∑$${netWorth(r.id)}</div></div>${r.spirit?`<span>${SPIRITS[r.spirit.k].em}</span>`:''}</div>`).join('');
+    <div class="rival-chip" style="opacity:${r.bankrupt?0.52:1}" onclick="${r.bankrupt?'':'panToPlayer('+r.id+')'}"><img src="${AVA_IMG[r.key]}"><div><div style="font-size:10.5px;font-weight:900;color:${r.bankrupt?'#EF4444':'var(--ink)'}">${r.bankrupt?t('💀 破产','💀 OUT'):'$'+r.cash}</div><div style="font-size:8.5px;color:${r.hotelStay>0?'#E11D48':'var(--ink-soft)'};font-weight:800">${r.hotelStay>0?'🏨'+r.hotelStay+'d':'∑$'+netWorth(r.id)}</div></div>${r.spirit?`<span>${SPIRITS[r.spirit.k].em}</span>`:''}</div>`).join('');
 
-  document.getElementById('pouchLbl').textContent = t(`卡片 ${cur.cards.length}/6`,`Cards ${cur.cards.length}`);
-  const canPlay = !cur.ai && state.phase==='preRoll' && !state.usedCard;
+  // Cards: Cap = 20, playable BOTH preRoll AND postRoll (unlimited per turn!), plus reactive shield in debt!
+  document.getElementById('pouchLbl').textContent = t(`卡片 ${cur.cards.length}/${MAX_CARDS}`,`Cards ${cur.cards.length}/${MAX_CARDS}`);
+  const canPlayFree = !cur.ai && (state.phase==='preRoll' || state.phase==='postRoll');
   document.getElementById('cardFan').innerHTML = cur.cards.map((k,i)=>{
     const c=cardDef(k);
-    return `<button class="s-card" style="background:${c.bg}" ${canPlay?'':'disabled'} onclick="playCard(${i})"><span style="font-size:24px">${c.em}</span><span style="font-size:9.5px;font-weight:900">${t(c.zh,c.en)}</span></button>`;
+    const reactive = (k==='shield' && state.phase==='debt' && state.debt?.isRent && state.debt.pid===cur.id);
+    const enabled = canPlayFree || reactive;
+    return `<button class="s-card" style="background:${c.bg}" ${enabled?'':'disabled'} onclick="openCardAction(${i})"><span style="font-size:24px">${c.em}</span><span style="font-size:9.5px;font-weight:900">${t(c.zh,c.en)}</span></button>`;
   }).join('');
 
   renderDice();
@@ -1065,11 +1594,11 @@ function render(){
   goBtn.className='big-go'+(canEnd?' end':'');
   goBtn.disabled = !canRoll && !canEnd;
   goBtn.innerHTML = canRoll
-    ? `<span style="font-size:25px;font-weight:900">${cur.remote?'🎯':(cur.clinic>0?'🏥':'GO!')}</span><span style="font-size:11.5px;font-weight:900;color:#FFF9DB">${cur.remote?cur.remote:t('掷骰子','ROLL')}</span>`
+    ? `<span style="font-size:25px;font-weight:900">${cur.hotelStay>0?'🏨':(cur.remote?'🎯':(cur.clinic>0?'🏥':'GO!'))}</span><span style="font-size:11.5px;font-weight:900;color:#FFF9DB">${cur.hotelStay>0?t('住店'+cur.hotelStay+'天','Stay '+cur.hotelStay+'d'):(cur.remote?cur.remote:t('掷骰子','ROLL'))}</span>`
     : (canEnd ? `<span style="font-size:24px">✅</span><span style="font-size:11.5px;font-weight:900">${t('结束回合','END')}</span>` : `<span style="font-size:13px;font-weight:900">${cur.ai?'AI…':'…'}</span>`);
 
-  const curTile=TILES[cur.pos], curOwn=state.ownership[cur.pos];
-  document.getElementById('quickUpgrade').innerHTML = (canEnd && curOwn && curOwn.owner===cur.id && curTile.kind==='prop' && curOwn.houses<5 && cur.cash>=buildCost(cur.pos))
+  const curTile=TILES[cur.pos];
+  document.getElementById('quickUpgrade').innerHTML = (canEnd && canUpgradeTile(cur.pos, cur.id))
     ? `<button class="c-btn mint" style="padding:10px 14px;border-radius:18px" onclick="openTileModal(${cur.pos})">🏠 ${t('升级此地','Upgrade')} ($${buildCost(cur.pos)})</button>` : '';
 
   const dw=document.getElementById('dialogWrap');
@@ -1077,21 +1606,72 @@ function render(){
     const big = bigLotFor(cur.pos), cost = lotPrice(cur.pos);
     dw.innerHTML=`<div class="rich-dialog ptr"><img src="${AVA_IMG[cur.key]}"><div>
       <div style="font-size:16px;font-weight:900;margin-bottom:3px">${big?'🏗️':curTile.em} ${tileTitle(cur.pos)}</div>
-      ${big?`<div style="font-size:11px;font-weight:900;color:#D97706;margin-bottom:4px">⭐ ${t('占 2 个格子的黄金大型商业用地！可建购物中心/大酒店/研究所/能源站','2-Tile Big Commercial Lot! Build Mega Mall, Hotel, Lab, or Energy Plaza!')}</div>`:''}
+      ${big?`<div style="font-size:11px;font-weight:900;color:#D97706;margin-bottom:4px">⭐ ${t('占 2 格的黄金商业用地！可建购物中心(1-6转盘)/旅馆(1-6天住店)/研究所/能源站','2-Tile Big Commercial Lot! Build Mall/Hotel (1–6 Wheel), Lab, or Energy!')}</div>`:''}
       <div style="font-size:12.5px;font-weight:800;color:var(--ink-soft);margin-bottom:9px">${t(`这块灰色空地售价 $${cost}（现有现金 $${cur.cash}），要买下吗？`,`This gray lot costs $${cost} (cash $${cur.cash}) — buy it now?`)}</div>
       ${cur.ai?`<span style="font-size:12px;font-weight:900;color:var(--coral)">${t('AI 正在考虑买地…','AI thinking…')}</span>`:
         `<div style="display:flex;gap:8px"><button class="c-btn mint" ${cur.cash>=cost?'':'disabled'} onclick="buyCurrent()">✅ ${t('买下','Buy')} ($${cost})</button><button class="c-btn gray" onclick="skipBuy()">${t('先不买','Skip')}</button></div>`}
     </div></div>`;
   } else if (state.phase==='ownUpgrade') {
     const o = state.ownership[cur.pos], big = bigLotFor(cur.pos), cost = buildCost(cur.pos), nextLv = (o?.houses||0)+1;
+    const curRent = curTile.r ? curTile.r[Math.min(o?.houses||0,5)] : 0;
+    const nxtRent = curTile.r ? curTile.r[Math.min(nextLv,5)] : curRent;
     const pickLm = (big && !o?.lm) || (!big && nextLv>=5);
     dw.innerHTML=`<div class="rich-dialog ptr"><img src="${AVA_IMG[cur.key]}"><div>
-      <div style="font-size:16px;font-weight:900;margin-bottom:4px">🏗️ ${t('升级建筑','Upgrade')}: ${tileTitle(cur.pos)}</div>
-      ${pickLm ? `<div style="font-size:12px;font-weight:800;color:var(--ink-soft);margin-bottom:8px">${t(`花 $${cost} 选择要兴建的大型商业建筑 (Lv.${nextLv})：`,`Spend $${cost} to choose a Commercial Complex (Lv.${nextLv}):`)}</div>
+      <div style="font-size:16px;font-weight:900;margin-bottom:4px">🏗️ ${t('经过自家地产 · 限升 1 级','Visit Upgrade (Max 1)')}: ${tileTitle(cur.pos)}</div>
+      ${pickLm ? `<div style="font-size:12px;font-weight:800;color:var(--ink-soft);margin-bottom:8px">${t(`花 $${cost}（递增）选择要兴建的商业建筑 (Lv.${nextLv})：`,`Spend $${cost} to choose Commercial Complex (Lv.${nextLv}):`)}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">${LANDMARKS.map(lm=>`<button class="c-btn sky" ${cur.cash>=cost?'':'disabled'} onclick="upgradeTile(${cur.pos},'${lm.k}')">${lm.em} ${t(lm.zh,lm.en)}</button>`).join('')}</div>
         <button class="c-btn gray" onclick="skipOwnUp()">${t('暂不建造','Later')}</button>`
-      : `<div style="font-size:12.5px;font-weight:800;color:var(--ink-soft);margin-bottom:9px">${t(`要花 $${cost} 升级到 Lv.${nextLv} 吗？`,`Upgrade to Lv.${nextLv} for $${cost}?`)}</div>
+      : `<div style="font-size:12.5px;font-weight:800;color:var(--ink-soft);margin-bottom:9px">${t(`花 $${cost} 升级到 Lv.${nextLv}（租金 $${curRent} → $${nxtRent}，每次经过限升 1 级）？`,`Upgrade to Lv.${nextLv} for $${cost} (Rent $${curRent} → $${nxtRent})?`)}</div>
         <div style="display:flex;gap:8px"><button class="c-btn mint" ${cur.cash>=cost?'':'disabled'} onclick="upgradeTile(${cur.pos})">🏠 ${t('立即升级','Upgrade')} ($${cost})</button><button class="c-btn gray" onclick="skipOwnUp()">${t('暂不升级','Later')}</button></div>`}
+    </div></div>`;
+  } else if (state.phase==='wheel' && state.wheel) {
+    const w = state.wheel, vp = state.players[w.vid], isH = w.lm==='hotel';
+    const cols = ['#EF4444','#F59E0B','#10B981','#3B82F6','#8B5CF6','#EC4899'];
+    dw.innerHTML=`<div class="rich-dialog ptr"><img src="${AVA_IMG[vp.key]}"><div style="flex:1">
+      <div style="font-size:16px;font-weight:900;margin-bottom:2px">${isH ? '🏨 '+t('2格大旅馆 · 1–6 住店转盘!','2-Tile Hotel · 1–6 Stay Wheel!') : '🏬 '+t('2格购物中心 · 1–6 消费转盘!','2-Tile Mall · 1–6 Spree Wheel!')}</div>
+      <div style="font-size:12px;font-weight:800;color:var(--ink-soft)">${isH ? t(`${pName(w.vid)} 入住【${tileTitle(w.tid)}】Lv.${w.lv}！每晚 $${w.unit} × 转盘 1–6 天`,`${pName(w.vid)} checks into ${tileTitle(w.tid)} ($${w.unit}/night × 1–6d)`) : t(`${pName(w.vid)} 逛【${tileTitle(w.tid)}】Lv.${w.lv}！基准 $${w.unit} × 转盘 1–6 倍`,`${pName(w.vid)} shops at ${tileTitle(w.tid)} ($${w.unit} × 1–6x)`)}</div>
+      <div class="wheel-bar">${[1,2,3,4,5,6].map((n,i)=>`<div class="w-slot ${w.val===n?'active':''}" style="background:${cols[i]}"><div style="font-size:18px">${n}</div><div style="font-size:9px">${isH?t('天','d'):'×'}</div></div>`).join('')}</div>
+      ${w.val && !w.spinning
+        ? `<div style="font-size:13px;font-weight:900;color:var(--coral)">🎯 ${isH ? t(`转出 ${w.val} 天！住店 ${w.val} 回合 · 合计房费 $${w.unit*w.val}!`,`Rolled ${w.val} days! Total $${w.unit*w.val}!`) : t(`转出 ${w.val} 倍！狂买合计 $${w.unit*w.val}!`,`Rolled ${w.val}×! Total $${w.unit*w.val}!`)}</div>`
+        : (w.spinning ? `<div style="font-size:12px;font-weight:900;color:#D97706">🎰 ${t('1–6 转盘旋转中…','Spinning 1–6 Wheel…')}</div>`
+          : (!vp.ai ? `<button class="c-btn" style="background:${isH?'#E11D48':'#F59E0B'}" onclick="spinCommercialWheel()">🎰 ${t('转动 1–6 转盘！','Spin 1–6 Wheel!')}</button>`
+            : `<div style="font-size:12px;font-weight:900;color:var(--coral)">${pName(w.vid)} ${t('正在转动转盘…','spinning…')}</div>`))}
+    </div></div>`;
+  } else if (state.phase==='forcedAuction' && state.forcedBid) {
+    const fb = state.forcedBid, dp = state.players[fb.debtorId];
+    dw.innerHTML=`<div class="rich-dialog ptr"><img src="${AVA_IMG[dp.key]}"><div style="flex:1">
+      <div style="font-size:16px;font-weight:900;margin-bottom:3px">🔨 ${t('现金不足 · 法拍土地抵债！','Forced Land Auction!')}</div>
+      <div style="font-size:12.5px;font-weight:800;color:var(--ink-soft);margin-bottom:8px">${t(`${pName(fb.debtorId)} 现金不足，正法拍【${tileTitle(fb.anchor)}】！起拍价 $${fb.bidPrice}（你的现金 $${state.players[0].cash}），你要拍下吗？`,`${pName(fb.debtorId)} is auctioning ${tileTitle(fb.anchor)} for $${fb.bidPrice} — buy it?`)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="c-btn mint" onclick="acceptForcedAuctionBid()">🔨 ${t('拍下此地','Buy at Auction')} ($${fb.bidPrice})</button>
+        <button class="c-btn gray" onclick="declineForcedAuctionBid()">${t('放弃（由银行/对手接手）','Pass (Bank/AI takes)')}</button>
+      </div>
+    </div></div>`;
+  } else if (state.phase==='debt' && state.debt) {
+    const d = state.debt, dp = state.players[d.pid], short = Math.max(0, d.amt - dp.cash);
+    const anchors = uniqueOwnedAnchors(d.pid);
+    const stockVal = state.stocks.reduce((s,st)=>s+(st.hold[d.pid]||0)*st.price,0);
+    const shieldIdx = d.isRent ? dp.cards.indexOf('shield') : -1;
+    dw.innerHTML=`<div class="rich-dialog ptr"><img src="${AVA_IMG[dp.key]}"><div style="flex:1">
+      <div style="font-size:16px;font-weight:900;color:var(--coral);margin-bottom:3px">⚠️ ${t('资金不足 · 拍卖/变卖地产抵债','Shortfall · Auction Land')}: ${d.reason}</div>
+      <div style="font-size:12px;font-weight:800;color:var(--ink-soft);margin-bottom:6px">${t(`应付 $${d.amt}（现金 $${dp.cash}，还差 $${short}）`,`Owes $${d.amt} (cash $${dp.cash}, short $${short})`)}</div>
+      ${!dp.ai ? `
+        <div class="debt-list">
+          ${stockVal>0?`<button class="c-btn sky" onclick="humanSellAllStocksForDebt()">📈 ${t('抛售股票','Sell Stocks')} (+$${stockVal})</button>`:''}
+          ${anchors.map(a=>`<button class="c-btn sunny" style="color:var(--ink)" onclick="humanLiquidateProperty(${a})">🔨 ${t('拍卖','Auction')} ${tileTitle(a)} (+$${propertyLiquidationValue(a)})</button>`).join('')}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+          ${shieldIdx>=0?`<button class="c-btn mint" onclick="openCardAction(${shieldIdx})">🛡️ ${t('使用免租护盾','Use Shield')}</button>`:''}
+          <button class="c-btn" onclick="declareBankruptcy()">💔 ${t('宣布破产','Declare Bankruptcy')}</button>
+        </div>`
+      : `<div style="font-size:12px;font-weight:900;color:var(--coral)">🔨 ${pName(d.pid)} ${t('正在变卖股票与拍卖土地抵债…','liquidating & auctioning land…')}</div>`}
+    </div></div>`;
+  } else if (state.phase==='gameOver' && state.winner !== null) {
+    const wp = state.players[state.winner];
+    dw.innerHTML=`<div class="rich-dialog ptr"><img src="${AVA_IMG[wp.key]}"><div style="flex:1">
+      <div style="font-size:18px;font-weight:900;margin-bottom:4px">👑 ${pName(wp.id)} ${t('荣登骰子小镇大富翁总冠军！','Wins the DiceTown Tycoon Crown!')}</div>
+      <div style="font-size:12.5px;font-weight:800;color:var(--ink-soft);margin-bottom:9px">${t(`总资产 $${netWorth(wp.id)} · 第 ${state.round} 天胜利结算！`,`Net Worth $${netWorth(wp.id)} · Day ${state.round}!`)}</div>
+      <button class="c-btn mint" onclick="resetMatch()">🔄 ${t('再来一局','Play Again')}</button>
     </div></div>`;
   } else { dw.innerHTML=''; }
 }
