@@ -125,6 +125,13 @@ public enum RichmanMapLayout {
         return nodes[idx]
     }
 
+    /// True when stepping clockwise from `id` to `(id + 1) % 40` moves to the right on screen (tiles 10...29).
+    public static func movesRight(from id: Int) -> Bool {
+        let cur = node(id)
+        let nxt = node(id + 1)
+        return nxt.road.x > cur.road.x
+    }
+
     /// Richman-style city landmarks, sakura trees, pines, harbor sailboats, and park flowers.
     public static let sceneryProps: [RichmanSceneryProp] = {
         func make(_ id: Int, _ kind: String, _ gx: CGFloat, _ gy: CGFloat, _ scale: CGFloat = 1.0) -> RichmanSceneryProp {

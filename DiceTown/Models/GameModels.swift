@@ -701,6 +701,15 @@ public enum AIPersona: String, Codable, CaseIterable, Identifiable, Sendable {
         "pawn_\(rawValue)"
     }
 
+    /// True when the source chibi sprite artwork faces right (e.g. Sunny Mei & Prince Salon);
+    /// false when it naturally faces left (Uncle Tu, Lady Gold, Baby Bao, Ninja Maru).
+    public var naturallyFacesRight: Bool {
+        switch self {
+        case .shiba, .fox: return true
+        case .mochi, .bunny, .panda, .duck: return false
+        }
+    }
+
     public var tokenEmoji: String {
         switch self {
         case .shiba: return "🎀"

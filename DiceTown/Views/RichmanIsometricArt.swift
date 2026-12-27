@@ -1350,15 +1350,18 @@ public struct RichmanSpiritSpriteView: View {
 
 public struct RichmanVehicleRideBadgeView: View {
     let vehicle: VehicleKind
+    var facingRight: Bool = false
 
-    public init(vehicle: VehicleKind) {
+    public init(vehicle: VehicleKind, facingRight: Bool = false) {
         self.vehicle = vehicle
+        self.facingRight = facingRight
     }
 
     public var body: some View {
         HStack(spacing: 2) {
             Text(vehicle.emoji)
                 .font(.system(size: 17))
+                .scaleEffect(x: facingRight ? -1 : 1, y: 1) // Apple 🏍️/🚗 emoji naturally face left
             Text("\(vehicle.maxDice)🎲")
                 .font(.system(size: 9.5, weight: .black, design: .rounded))
                 .foregroundStyle(.white)

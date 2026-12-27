@@ -590,10 +590,13 @@ public struct Richman4FunSceneView: View {
                             .shadow(color: CartoonPalette.ink, radius: 1.5)
                     }
                     ZStack {
+                        let movingRight = RichmanMapLayout.movesRight(from: player.position)
+                        let flipPawn = movingRight != player.persona.naturallyFacesRight
                         Image(player.persona.pawnAsset)
                             .resizable()
                             .scaledToFit()
                             .frame(width: spriteSize, height: spriteSize)
+                            .scaleEffect(x: flipPawn ? -1 : 1, y: 1)
                             .shadow(color: .black.opacity(0.26), radius: 2, y: 3)
 
                         // Hovering Illustrated 财神 / 衰神 Spirit floating right beside the character's shoulder!
@@ -612,7 +615,7 @@ public struct Richman4FunSceneView: View {
 
                         // Motorcycle (2🎲) or Sports Car (3🎲) ride badge right beside the character!
                         if player.vehicle != .foot {
-                            RichmanVehicleRideBadgeView(vehicle: player.vehicle)
+                            RichmanVehicleRideBadgeView(vehicle: player.vehicle, facingRight: movingRight)
                                 .offset(x: -spriteSize * 0.36, y: spriteSize * 0.26)
                         }
                     }
