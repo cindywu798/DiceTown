@@ -10,6 +10,7 @@
 		B10000000000000000000002 /* DiceTownApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* DiceTownApp.swift */; };
 		B10000000000000000000003 /* GameModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000003 /* GameModels.swift */; };
 		B10000000000000000000004 /* BoardDefinition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* BoardDefinition.swift */; };
+		B1000000000000000000001C /* RichmanMapLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001C /* RichmanMapLayout.swift */; };
 		B10000000000000000000005 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000005 /* KeychainStore.swift */; };
 		B10000000000000000000006 /* GameEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* GameEngine.swift */; };
 		B10000000000000000000007 /* LocalStrategyAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* LocalStrategyAgent.swift */; };
@@ -26,6 +27,8 @@
 		B10000000000000000000011 /* AgentSetupAndRulesSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* AgentSetupAndRulesSheets.swift */; };
 		B1000000000000000000001A /* MiniGamesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001A /* MiniGamesView.swift */; };
 		B1000000000000000000001B /* RichmanHubSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001B /* RichmanHubSheets.swift */; };
+		B1000000000000000000001D /* RichmanIsometricArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001D /* RichmanIsometricArt.swift */; };
+		B1000000000000000000001E /* Richman4FunSceneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001E /* Richman4FunSceneView.swift */; };
 		B10000000000000000000012 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* ContentView.swift */; };
 		B10000000000000000000014 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* Assets.xcassets */; };
 		B10000000000000000000016 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* PrivacyInfo.xcprivacy */; };
@@ -47,6 +50,7 @@
 		A10000000000000000000002 /* DiceTownApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiceTownApp.swift; sourceTree = "<group>"; };
 		A10000000000000000000003 /* GameModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModels.swift; sourceTree = "<group>"; };
 		A10000000000000000000004 /* BoardDefinition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardDefinition.swift; sourceTree = "<group>"; };
+		A1000000000000000000001C /* RichmanMapLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichmanMapLayout.swift; sourceTree = "<group>"; };
 		A10000000000000000000005 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		A10000000000000000000006 /* GameEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameEngine.swift; sourceTree = "<group>"; };
 		A10000000000000000000007 /* LocalStrategyAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStrategyAgent.swift; sourceTree = "<group>"; };
@@ -63,6 +67,8 @@
 		A10000000000000000000011 /* AgentSetupAndRulesSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSetupAndRulesSheets.swift; sourceTree = "<group>"; };
 		A1000000000000000000001A /* MiniGamesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniGamesView.swift; sourceTree = "<group>"; };
 		A1000000000000000000001B /* RichmanHubSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichmanHubSheets.swift; sourceTree = "<group>"; };
+		A1000000000000000000001D /* RichmanIsometricArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichmanIsometricArt.swift; sourceTree = "<group>"; };
+		A1000000000000000000001E /* Richman4FunSceneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Richman4FunSceneView.swift; sourceTree = "<group>"; };
 		A10000000000000000000012 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A10000000000000000000014 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A10000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -128,6 +134,7 @@
 			children = (
 				A10000000000000000000003 /* GameModels.swift */,
 				A10000000000000000000004 /* BoardDefinition.swift */,
+				A1000000000000000000001C /* RichmanMapLayout.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -172,6 +179,8 @@
 				A10000000000000000000011 /* AgentSetupAndRulesSheets.swift */,
 				A1000000000000000000001A /* MiniGamesView.swift */,
 				A1000000000000000000001B /* RichmanHubSheets.swift */,
+				A1000000000000000000001D /* RichmanIsometricArt.swift */,
+				A1000000000000000000001E /* Richman4FunSceneView.swift */,
 				A10000000000000000000012 /* ContentView.swift */,
 			);
 			path = Views;
@@ -292,6 +301,7 @@
 				B10000000000000000000002 /* DiceTownApp.swift in Sources */,
 				B10000000000000000000003 /* GameModels.swift in Sources */,
 				B10000000000000000000004 /* BoardDefinition.swift in Sources */,
+				B1000000000000000000001C /* RichmanMapLayout.swift in Sources */,
 				B10000000000000000000005 /* KeychainStore.swift in Sources */,
 				B10000000000000000000006 /* GameEngine.swift in Sources */,
 				B10000000000000000000007 /* LocalStrategyAgent.swift in Sources */,
@@ -308,6 +318,8 @@
 				B10000000000000000000011 /* AgentSetupAndRulesSheets.swift in Sources */,
 				B1000000000000000000001A /* MiniGamesView.swift in Sources */,
 				B1000000000000000000001B /* RichmanHubSheets.swift in Sources */,
+				B1000000000000000000001D /* RichmanIsometricArt.swift in Sources */,
+				B1000000000000000000001E /* Richman4FunSceneView.swift in Sources */,
 				B10000000000000000000012 /* ContentView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -375,7 +387,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = G52H23284U;
 				ENABLE_PREVIEWS = YES;
@@ -386,7 +398,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cindy.DiceTown;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -403,7 +415,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = G52H23284U;
 				ENABLE_PREVIEWS = YES;
@@ -414,7 +426,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cindy.DiceTown;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

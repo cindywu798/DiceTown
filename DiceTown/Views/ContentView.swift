@@ -113,6 +113,22 @@ public struct ContentView: View {
     }
 
     private var tabletopStage: some View {
+        Group {
+            if engine.config.isRichmanFunHD {
+                Richman4FunSceneView(
+                    onOpenTrade: { showingTradeSheet = true },
+                    onOpenStocks: { showingStocksSheet = true },
+                    onOpenBank: { showingBankSheet = true },
+                    onOpenRules: { showingRulesSheet = true },
+                    onOpenCardPicker: { activeCardToPlay = $0 }
+                )
+            } else {
+                classicMonopolyStage
+            }
+        }
+    }
+
+    private var classicMonopolyStage: some View {
         GeometryReader { geo in
             let isLandscapeSplit = geo.size.width >= 820 && geo.size.width > geo.size.height * 0.95
 

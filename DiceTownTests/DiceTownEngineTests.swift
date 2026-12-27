@@ -48,6 +48,12 @@ final class DiceTownEngineTests: XCTestCase {
         XCTAssertEqual(BoardDefinition.transitTileIds.count, 4)
         XCTAssertEqual(BoardDefinition.utilityTileIds.count, 2)
         XCTAssertEqual(BoardDefinition.initialStocks().count, 6)
+        XCTAssertEqual(RichmanMapLayout.nodes.count, 40)
+        for i in 0..<40 {
+            let n = RichmanMapLayout.node(i)
+            XCTAssertGreaterThan(n.road.x, 0)
+            XCTAssertGreaterThan(n.plot.y, 0)
+        }
     }
 
     func testMonopolyRentDoublingAndEvenBuilding() {
