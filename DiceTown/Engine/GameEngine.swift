@@ -1353,22 +1353,12 @@ public final class GameEngine: ObservableObject {
                     self.awardPassGo(playerId: pid, landedDirectly: false)
                 }
 
-                // Spirit pickup while passing or landing!
-                if self.config.isRichmanFunHD, let spirit = self.boardSpirits.removeValue(forKey: nextPos) {
-                    self.attachSpirit(spirit, to: pid)
-                } else if self.config.isRichmanFunHD {
-                    // Passing by a rival while carrying Misfortune/Broke transfers the bad god to them!
+                // Passing by a rival while carrying Misfortune/Broke transfers the bad god to them!
+                if self.config.isRichmanFunHD {
                     _ = self.tryTransferBadSpiritOnPass(moverId: pid, at: nextPos)
                 }
 
-                // Time Bomb check!
-                if self.timeBombs.contains(nextPos) {
-                    self.timeBombs.remove(nextPos)
-                    self.sendToClinic(playerId: pid)
-                    return
-                }
-
-                // Roadblock check!
+                // Roadblock check! (Roadblocks intercept passersby mid-move and force a stop on this tile)
                 if self.roadblocks.contains(nextPos) {
                     self.roadblocks.remove(nextPos)
                     stoppedEarly = true
@@ -1386,8 +1376,19 @@ public final class GameEngine: ObservableObject {
                 if Task.isCancelled { return }
             }
 
-            if !stoppedEarly && self.players[pid].position == 0 {
+            let stoppedPos = self.players[pid].position
+            if !stoppedEarly && stoppedPos == 0 {
                 self.awardPassGo(playerId: pid, landedDirectly: true)
+            }
+
+            // Time Bomb & Roaming Spirit trigger ONLY when stopping on that exact tile!
+            if self.timeBombs.contains(stoppedPos) {
+                self.timeBombs.remove(stoppedPos)
+                self.sendToClinic(playerId: pid)
+                return
+            }
+            if self.config.isRichmanFunHD, let spirit = self.boardSpirits.removeValue(forKey: stoppedPos) {
+                self.attachSpirit(spirit, to: pid)
             }
 
             self.resolveLanding(playerId: pid, diceTotal: totalSteps)
@@ -1500,15 +1501,8 @@ public final class GameEngine: ObservableObject {
             if nextPos == 0 && step < totalSteps {
                 awardPassGo(playerId: pid, landedDirectly: false)
             }
-            if config.isRichmanFunHD, let spirit = boardSpirits.removeValue(forKey: nextPos) {
-                attachSpirit(spirit, to: pid)
-            } else if config.isRichmanFunHD {
+            if config.isRichmanFunHD {
                 _ = tryTransferBadSpiritOnPass(moverId: pid, at: nextPos)
-            }
-            if timeBombs.contains(nextPos) {
-                timeBombs.remove(nextPos)
-                sendToClinic(playerId: pid)
-                return
             }
             if roadblocks.contains(nextPos) {
                 roadblocks.remove(nextPos)
@@ -1516,8 +1510,19 @@ public final class GameEngine: ObservableObject {
                 break
             }
         }
-        if !stoppedEarly && players[pid].position == 0 {
+        let stoppedPos = players[pid].position
+        if !stoppedEarly && stoppedPos == 0 {
             awardPassGo(playerId: pid, landedDirectly: true)
+        }
+
+        // Time Bomb & Roaming Spirit trigger ONLY when stopping on that exact tile!
+        if timeBombs.contains(stoppedPos) {
+            timeBombs.remove(stoppedPos)
+            sendToClinic(playerId: pid)
+            return
+        }
+        if config.isRichmanFunHD, let spirit = boardSpirits.removeValue(forKey: stoppedPos) {
+            attachSpirit(spirit, to: pid)
         }
 
         resolveLanding(playerId: pid, diceTotal: totalSteps)

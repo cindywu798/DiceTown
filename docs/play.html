@@ -1137,7 +1137,7 @@ function doRoll() {
 
 function stepMove(pid, total, done) {
   const p = state.players[pid];
-  if (done >= total) { resolveLanding(pid, total); return; }
+  if (done >= total) { onMoveStopped(pid, total); return; }
   p.pos = (p.pos + 1) % 40;
   focusPlayer(pid);
   if (p.pos === 0) {
@@ -1145,22 +1145,27 @@ function stepMove(pid, total, done) {
     p.cash += 200; p.tickets += tk;
     showToast(`🚩 +$200 +${tk}🎫`); log(`🚩 ${pName(pid)} +$200 +${tk}🎫`);
   }
-  if (state.spirits[p.pos]) {
-    const sk = state.spirits[p.pos]; delete state.spirits[p.pos];
-    attachSpirit(sk, pid);
-  } else {
-    tryTransferBadSpirit(pid, p.pos);
+  tryTransferBadSpirit(pid, p.pos);
+  // Only Roadblocks stop players mid-move; Spirits & Time Bombs trigger ONLY when stopping on that tile!
+  if (state.roadblocks.has(p.pos)) {
+    state.roadblocks.delete(p.pos); showToast(`🚧 ${t('路障拦截！','Roadblock!')}`);
+    render(); setTimeout(()=>onMoveStopped(pid, total), 200); return;
   }
+  render(); setTimeout(()=>stepMove(pid, total, done+1), 110);
+}
+
+function onMoveStopped(pid, total) {
+  const p = state.players[pid];
   if (state.bombs.has(p.pos)) {
     state.bombs.delete(p.pos); p.pos=10; p.clinic=2; focusPlayer(pid);
     showToast(`💥 ${pName(pid)} → 🏥!`); log(`💣 ${pName(pid)} ${t('踩中炸弹进诊所！','hit Bomb -> Clinic!')}`);
     state.phase='postRoll'; render(); scheduleAI(); return;
   }
-  if (state.roadblocks.has(p.pos)) {
-    state.roadblocks.delete(p.pos); showToast(`🚧 ${t('路障拦截！','Roadblock!')}`);
-    render(); setTimeout(()=>resolveLanding(pid,total), 200); return;
+  if (state.spirits[p.pos]) {
+    const sk = state.spirits[p.pos]; delete state.spirits[p.pos];
+    attachSpirit(sk, pid);
   }
-  render(); setTimeout(()=>stepMove(pid, total, done+1), 110);
+  resolveLanding(pid, total);
 }
 
 function resolveLanding(pid, rollSum) {

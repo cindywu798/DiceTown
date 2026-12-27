@@ -251,15 +251,24 @@ final class DiceTownEngineTests: XCTestCase {
             XCTFail("Expected tile 7 to trigger miniGame in Richman Fun HD mode")
         }
 
-        // Plant Time Bomb & step on it -> Town Clinic for 2 turns
+        // Plant Time Bomb at 9: passing over it (7 -> 11) does NOT trigger; landing directly on 9 DOES send to Clinic!
         engine.phase = .preRoll
         engine.usedStrategyCardThisTurn = false
         let bomb = StrategyCardInstance(kind: .timeBomb)
         engine.players[0].strategyCards = [bomb]
         XCTAssertTrue(engine.playStrategyCard(cardId: bomb.id, by: 0, roadblockTileId: 9))
-        engine.rollAndMoveInstant(forcedDice: (1, 2)) // 7 -> 10, hits bomb at 9!
+        engine.rollAndMoveInstant(forcedDice: (2, 2)) // 7 -> 11, passes over bomb at 9 safely!
+        XCTAssertEqual(engine.players[0].position, 11)
+        XCTAssertEqual(engine.players[0].clinicTurns, 0)
+        XCTAssertTrue(engine.timeBombs.contains(9))
+
+        // Now land directly on 9 -> triggers Time Bomb -> Town Clinic for 2 turns!
+        engine.players[0].position = 7
+        engine.phase = .preRoll
+        engine.rollAndMoveInstant(forcedDice: (1, 1)) // 7 -> 9 exact landing!
         XCTAssertEqual(engine.players[0].position, 10)
         XCTAssertEqual(engine.players[0].clinicTurns, 2)
+        XCTAssertFalse(engine.timeBombs.contains(9))
     }
 
     func testRichmanFreeUpgradeMonsterAndCommercialLandmark() {
@@ -561,7 +570,20 @@ final class DiceTownEngineTests: XCTestCase {
         engine.players[1].attachedSpirit = nil
         engine.phase = .preRoll
         engine.rollAndMoveInstant(forcedDiceList: [4]) // walks 11 -> 12 (passes player 1!) -> 13 -> 14
+        // 5. Roaming Spirits trigger ONLY when stopping on that tile, NOT when merely passing over!
+        engine.players[0].attachedSpirit = nil
+        engine.boardSpirits = [16: .wealth, 18: .misfortune]
+        engine.players[0].position = 15
+        engine.phase = .preRoll
+        engine.rollAndMoveInstant(forcedDiceList: [2]) // 15 -> 17, passes over Wealth God at 16 without picking up!
+        XCTAssertEqual(engine.players[0].position, 17)
         XCTAssertNil(engine.players[0].attachedSpirit)
-        XCTAssertEqual(engine.players[1].attachedSpirit?.kind, .misfortune)
+        XCTAssertEqual(engine.boardSpirits[16], .wealth)
+        if engine.phase == .bankCounter { engine.closeBankCounter() }
+        engine.phase = .preRoll
+        engine.rollAndMoveInstant(forcedDiceList: [1]) // 17 -> 18, lands directly on Misfortune God at 18!
+        XCTAssertEqual(engine.players[0].position, 18)
+        XCTAssertEqual(engine.players[0].attachedSpirit?.kind, .misfortune)
+        XCTAssertNil(engine.boardSpirits[18])
     }
 }
