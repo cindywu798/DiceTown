@@ -43,6 +43,7 @@ public final class GameEngine: ObservableObject {
     @Published public var feed: [DiplomacyMessage] = []
     @Published public var activeToast: FloatingToast? = nil
     @Published public var selectedTileId: Int? = nil
+    @Published public var lastPurchasedTileId: Int? = nil
 
     // Spectator / AI pacing
     @Published public var isAIPaused: Bool = false
@@ -197,8 +198,14 @@ public final class GameEngine: ObservableObject {
             } else {
                 let idx = min(prop.houses, tile.rents.count - 1)
                 baseRent = tile.rents[idx]
+                let isBigLot = config.isRichmanFunHD && BoardDefinition.bigLot(for: tileId) != nil
+                if isBigLot {
+                    baseRent = Int(ceil(Double(baseRent) * 1.35))
+                }
                 if prop.landmark == .shoppingMall {
                     baseRent = Int(ceil(Double(baseRent) * 1.25))
+                } else if prop.landmark == .energyStation {
+                    baseRent += max(2, diceTotal) * 15
                 }
             }
         case .transit:
@@ -812,9 +819,11 @@ public final class GameEngine: ObservableObject {
                 return false
             }
             prop.houses = max(0, prop.houses - 2)
-            if prop.houses < 5 { prop.landmark = nil }
-            ownership[tid] = prop
-            let tName = BoardDefinition.tile(tid).name.text(language)
+            if prop.houses == 0 || (prop.houses < 5 && !(config.isRichmanFunHD && BoardDefinition.bigLot(for: tid) != nil)) {
+                prop.landmark = nil
+            }
+            setOwnershipSynced(for: tid, value: prop)
+            let tName = tileDisplayTitle(for: tid)
             let msg = language == .zh
                 ? "🦖 吼呜！\(players[playerId].name) 召唤小恐龙踩扁了【\(tName)】2 级建筑！"
                 : "🦖 Roar! \(players[playerId].name)'s Mini-Dino stomped \(tName) down 2 levels!"
@@ -832,11 +841,11 @@ public final class GameEngine: ObservableObject {
                 return false
             }
             prop.houses += 1
-            if prop.houses >= 5 && config.isRichmanFunHD && prop.landmark == nil {
+            if (prop.houses >= 5 || BoardDefinition.bigLot(for: tid) != nil) && config.isRichmanFunHD && prop.landmark == nil {
                 prop.landmark = .shoppingMall
             }
-            ownership[tid] = prop
-            let tName = BoardDefinition.tile(tid).name.text(language)
+            setOwnershipSynced(for: tid, value: prop)
+            let tName = tileDisplayTitle(for: tid)
             let msg = language == .zh
                 ? "🏗️ \(players[playerId].name) 使用【免费建屋卡】，【\(tName)】立刻升级至 Lv.\(prop.houses)！"
                 : "🏗️ \(players[playerId].name) upgraded \(tName) FREE to Lv.\(prop.houses)!"
@@ -1384,18 +1393,25 @@ public final class GameEngine: ObservableObject {
                     // Richman 4 Fun: Blessing Spirit gives FREE +1 upgrade when landing on own property!
                     if config.isRichmanFunHD, players[playerId].attachedSpirit?.kind == .blessing,
                        tile.kind == .property, !existing.isMortgaged, existing.houses < 5 {
-                        ownership[pos]?.houses += 1
-                        if ownership[pos]?.houses == 5 && ownership[pos]?.landmark == nil {
-                            ownership[pos]?.landmark = .shoppingMall
+                        var upgraded = existing
+                        upgraded.houses += 1
+                        if (upgraded.houses >= 5 || BoardDefinition.bigLot(for: pos) != nil) && upgraded.landmark == nil {
+                            upgraded.landmark = .shoppingMall
                         }
+                        setOwnershipSynced(for: pos, value: upgraded)
                         playEffect(.houseBuild)
                         let msg = language == .zh
-                            ? "🍀 小福神显灵！免费帮 \(players[playerId].name) 升级了【\(tile.name.zh)】！"
-                            : "🍀 Blessing Spirit upgraded \(tile.name.en) for FREE!"
+                            ? "🍀 小福神显灵！免费帮 \(players[playerId].name) 升级了【\(tileDisplayTitle(for: pos))】！"
+                            : "🍀 Blessing Spirit upgraded \(tileDisplayTitle(for: pos)) for FREE!"
                         appendSystemLog(msg)
                         showToast("🍀 +1🏠", emoji: "🍀", accentHex: "#10B981", tileId: pos)
+                        finishLandingStep()
+                    } else if config.isRichmanFunHD, !players[playerId].isAI, canBuildHouse(on: pos, by: playerId) {
+                        // Authentic Richman 4 Fun HD UX: auto-pop upgrade / commercial building choice bubble!
+                        phase = .landingOwnUpgrade(tileId: pos)
+                    } else {
+                        finishLandingStep()
                     }
-                    finishLandingStep()
                 } else if existing.isMortgaged {
                     let msg = language == .zh
                         ? "\(tile.name.zh) 已抵押，\(players[playerId].name) 免费路过！"
@@ -1406,12 +1422,13 @@ public final class GameEngine: ObservableObject {
                     // Land Spirit FREE takeover of rival unbuilt property!
                     if config.isRichmanFunHD, players[playerId].attachedSpirit?.kind == .land, existing.houses == 0 {
                         let prevOwnerName = players[existing.ownerId].name
-                        ownership[pos] = PropertyOwnership(ownerId: playerId, houses: 0, isMortgaged: false)
+                        setOwnershipSynced(for: pos, value: PropertyOwnership(ownerId: playerId, houses: 0, isMortgaged: false))
                         players[playerId].propertiesBought += 1
+                        lastPurchasedTileId = pos
                         playEffect(.buyStamp)
                         let msg = language == .zh
-                            ? "⛰️ 土地公显灵！帮 \(players[playerId].name) 免费收编了 \(prevOwnerName) 的【\(tile.name.zh)】！"
-                            : "⛰️ Land Spirit claimed \(prevOwnerName)'s \(tile.name.en) for \(players[playerId].name) FREE!"
+                            ? "⛰️ 土地公显灵！帮 \(players[playerId].name) 免费收编了 \(prevOwnerName) 的【\(tileDisplayTitle(for: pos))】！"
+                            : "⛰️ Land Spirit claimed \(prevOwnerName)'s \(tileDisplayTitle(for: pos)) for \(players[playerId].name) FREE!"
                         appendSystemLog(msg)
                         showToast("⛰️ FREE LAND!", emoji: "⛰️", accentHex: "#D97706", tileId: pos)
                         finishLandingStep()
@@ -1419,17 +1436,19 @@ public final class GameEngine: ObservableObject {
                     }
 
                     // Buyout Ticket buff on unimproved rival property
-                    let buyoutPrice = Int(ceil(Double(tile.price) * 1.25))
+                    let basePrice = effectivePurchasePrice(for: pos, buyerId: -1)
+                    let buyoutPrice = Int(ceil(Double(basePrice) * 1.25))
                     if players[playerId].hasBuyoutBuff && existing.houses == 0 && players[playerId].cash >= buyoutPrice {
                         players[playerId].hasBuyoutBuff = false
                         players[playerId].cash -= buyoutPrice
                         players[existing.ownerId].cash += buyoutPrice
-                        ownership[pos] = PropertyOwnership(ownerId: playerId, houses: 0, isMortgaged: false)
+                        setOwnershipSynced(for: pos, value: PropertyOwnership(ownerId: playerId, houses: 0, isMortgaged: false))
                         players[playerId].propertiesBought += 1
+                        lastPurchasedTileId = pos
                         playEffect(.buyStamp)
                         let msg = language == .zh
-                            ? "🏷️ \(players[playerId].name) 使用购地特权卡，以 $\(buyoutPrice) 强购了 \(players[existing.ownerId].name) 的【\(tile.name.zh)】！"
-                            : "🏷️ \(players[playerId].name) used Buyout Ticket to acquire \(tile.name.en) from \(players[existing.ownerId].name) for $\(buyoutPrice)!"
+                            ? "🏷️ \(players[playerId].name) 使用购地特权卡，以 $\(buyoutPrice) 强购了 \(players[existing.ownerId].name) 的【\(tileDisplayTitle(for: pos))】！"
+                            : "🏷️ \(players[playerId].name) used Buyout Ticket to acquire \(tileDisplayTitle(for: pos)) from \(players[existing.ownerId].name) for $\(buyoutPrice)!"
                         appendSystemLog(msg)
                         showToast(msg, emoji: "🏷️", accentHex: "#EAB308", tileId: pos)
                         finishLandingStep()
@@ -1456,7 +1475,7 @@ public final class GameEngine: ObservableObject {
                     if players[playerId].attachedSpirit?.kind == .wealth {
                         playEffect(.shieldDing)
                         let msg = language == .zh
-                            ? "🧧 小财神护体！\(players[playerId].name) 免缴【\(tile.name.zh)】$\(rent) 过路费！"
+                            ? "🧧 小财神护体！\(players[playerId].name) 免缴【\(tileDisplayTitle(for: pos))】$\(rent) 过路费！"
                             : "🧧 Wealth Spirit waived $\(rent) rent for \(players[playerId].name)!"
                         appendSystemLog(msg)
                         showToast("🧧 $0 RENT!", emoji: "🧧", accentHex: "#EF4444", tileId: pos)
@@ -1473,8 +1492,8 @@ public final class GameEngine: ObservableObject {
                         players[playerId].hasRentShield = false
                         playEffect(.shieldDing)
                         let msg = language == .zh
-                            ? "🛡️ \(players[playerId].name) 的免租护盾弹开了【\(tile.name.zh)】的 $\(rent) 租金！"
-                            : "🛡️ \(players[playerId].name)'s Rent Shield blocked $\(rent) rent at \(tile.name.en)!"
+                            ? "🛡️ \(players[playerId].name) 的免租护盾弹开了【\(tileDisplayTitle(for: pos))】的 $\(rent) 租金！"
+                            : "🛡️ \(players[playerId].name)'s Rent Shield blocked $\(rent) rent at \(tileDisplayTitle(for: pos))!"
                         appendSystemLog(msg)
                         showToast(msg, emoji: "🛡️", accentHex: "#14B8A6", tileId: pos)
                         finishLandingStep()
@@ -1483,7 +1502,7 @@ public final class GameEngine: ObservableObject {
                             debtorId: playerId,
                             creditorId: existing.ownerId,
                             amount: rent,
-                            reason: LocalizedText("\(tile.name.zh) 租金", "Rent at \(tile.name.en)"),
+                            reason: LocalizedText("\(tileDisplayTitle(for: pos)) 租金", "Rent at \(tileDisplayTitle(for: pos))"),
                             isRent: true,
                             tileId: pos
                         )
@@ -1492,12 +1511,13 @@ public final class GameEngine: ObservableObject {
             } else {
                 // Land Spirit FREE claim on unowned property!
                 if config.isRichmanFunHD, players[playerId].attachedSpirit?.kind == .land {
-                    ownership[pos] = PropertyOwnership(ownerId: playerId)
+                    setOwnershipSynced(for: pos, value: PropertyOwnership(ownerId: playerId))
                     players[playerId].propertiesBought += 1
+                    lastPurchasedTileId = pos
                     playEffect(.buyStamp)
                     let msg = language == .zh
-                        ? "⛰️ 土地公显灵！免费把【\(tile.name.zh)】送给了 \(players[playerId].name)！"
-                        : "⛰️ Land Spirit gifted \(tile.name.en) to \(players[playerId].name) FREE!"
+                        ? "⛰️ 土地公显灵！免费把【\(tileDisplayTitle(for: pos))】送给了 \(players[playerId].name)！"
+                        : "⛰️ Land Spirit gifted \(tileDisplayTitle(for: pos)) to \(players[playerId].name) FREE!"
                     appendSystemLog(msg)
                     showToast("⛰️ FREE!", emoji: "⛰️", accentHex: "#D97706", tileId: pos)
                     finishLandingStep()
@@ -1517,14 +1537,44 @@ public final class GameEngine: ObservableObject {
         }
     }
 
-    // MARK: - Buying Properties & Live Auctions
+    // MARK: - 2-Tile Big Commercial Lot Helpers & Buying Properties
+
+    public func tileDisplayTitle(for tileId: Int) -> String {
+        if config.isRichmanFunHD, let big = BoardDefinition.bigLot(for: tileId) {
+            return big.name.text(language)
+        }
+        return BoardDefinition.displayFullName(for: BoardDefinition.tile(tileId), mode: config.gameMode, lang: language)
+    }
+
+    public func setOwnershipSynced(for tileId: Int, value: PropertyOwnership?) {
+        let linked = BoardDefinition.linkedTileIds(for: tileId, mode: config.gameMode)
+        for tid in linked {
+            if let value {
+                ownership[tid] = value
+            } else {
+                ownership.removeValue(forKey: tid)
+            }
+        }
+    }
 
     public func effectivePurchasePrice(for tileId: Int, buyerId: Int) -> Int {
-        let base = BoardDefinition.tile(tileId).price
+        let base: Int
+        if config.isRichmanFunHD, let big = BoardDefinition.bigLot(for: tileId) {
+            base = big.price
+        } else {
+            base = BoardDefinition.tile(tileId).price
+        }
         if players.indices.contains(buyerId), players[buyerId].hasBuyoutBuff {
             return max(10, base / 2)
         }
         return base
+    }
+
+    public func effectiveBuildCost(for tileId: Int) -> Int {
+        if config.isRichmanFunHD, let big = BoardDefinition.bigLot(for: tileId) {
+            return big.buildCost
+        }
+        return BoardDefinition.tile(tileId).houseCost
     }
 
     public func buyCurrentProperty() {
@@ -1541,17 +1591,50 @@ public final class GameEngine: ObservableObject {
         players[pid].hasBuyoutBuff = false
         players[pid].cash -= cost
         players[pid].propertiesBought += 1
-        ownership[tileId] = PropertyOwnership(ownerId: pid)
+        setOwnershipSynced(for: tileId, value: PropertyOwnership(ownerId: pid))
+        lastPurchasedTileId = tileId
 
         playEffect(.buyStamp)
+        let title = tileDisplayTitle(for: tileId)
         let discountTag = usedDiscount ? (language == .zh ? "（5折特权！）" : " (50% off!)") : ""
+        let isBig = config.isRichmanFunHD && BoardDefinition.bigLot(for: tileId) != nil
         let msg = language == .zh
-            ? "🏡 \(players[pid].name) 以 $\(cost) 购入【\(tile.name.zh)】\(discountTag)"
-            : "🏡 \(players[pid].name) bought \(tile.name.en) for $\(cost)\(discountTag)"
+            ? "\(isBig ? "🏗️" : "🏡") \(players[pid].name) 以 $\(cost) 买下【\(title)】\(discountTag)！"
+            : "\(isBig ? "🏗️" : "🏡") \(players[pid].name) bought \(title) for $\(cost)\(discountTag)!"
         appendSystemLog(msg)
-        showToast(msg, emoji: tile.emoji, accentHex: players[pid].persona.accentHex, tileId: tileId)
-        speakVoice(language == .zh ? "买下\(tile.name.zh)啦！" : "Bought \(tile.name.en)!", persona: players[pid].persona)
+        showToast(language == .zh ? "✅ 已买下【\(title)】!" : "✅ Bought \(title)!", emoji: isBig ? "🏗️" : tile.emoji, accentHex: players[pid].persona.accentHex, tileId: tileId)
+        speakVoice(language == .zh ? "买下\(title)啦！" : "Bought \(title)!", persona: players[pid].persona)
         finishLandingStep()
+    }
+
+    /// Richman 4 Fun HD fast decline without forcing a slow 4-player auction.
+    public func skipBuyingCurrentProperty() {
+        guard case .landingBuyOrAuction = phase else { return }
+        playEffect(.popTap)
+        finishLandingStep()
+    }
+
+    /// Richman 4 Fun HD quick upgrade directly from the auto-popup landing bubble.
+    public func upgradeCurrentProperty(preferredLandmark: CommercialLandmark? = nil) {
+        let tid: Int
+        switch phase {
+        case .landingOwnUpgrade(let t), .landmarkChoice(let t):
+            tid = t
+        default:
+            return
+        }
+        _ = buildHouse(on: tid, by: currentPlayerIndex, preferredLandmark: preferredLandmark)
+        finishLandingStep()
+    }
+
+    public func skipOwnUpgrade() {
+        if case .landingOwnUpgrade = phase {
+            playEffect(.popTap)
+            finishLandingStep()
+        } else if case .landmarkChoice = phase {
+            playEffect(.popTap)
+            finishLandingStep()
+        }
     }
 
     public func startAuctionForCurrentProperty() {
@@ -1574,7 +1657,7 @@ public final class GameEngine: ObservableObject {
         )
         phase = .auction
         playEffect(.gavelTap)
-        let tileName = BoardDefinition.tile(tileId).name.text(language)
+        let tileName = tileDisplayTitle(for: tileId)
         appendSystemLog(language == .zh ? "🔨 【\(tileName)】开启全镇公开拍卖！" : "🔨 Public Auction started for \(tileName)!")
     }
 
@@ -1623,21 +1706,22 @@ public final class GameEngine: ObservableObject {
             finishLandingStep()
             return
         }
-        let tile = BoardDefinition.tile(auc.tileId)
+        let title = tileDisplayTitle(for: auc.tileId)
         if let winnerId = auc.highestBidderId, auc.currentBid > 0, players[winnerId].cash >= auc.currentBid {
             players[winnerId].cash -= auc.currentBid
             players[winnerId].propertiesBought += 1
-            ownership[auc.tileId] = PropertyOwnership(ownerId: winnerId)
+            setOwnershipSynced(for: auc.tileId, value: PropertyOwnership(ownerId: winnerId))
+            lastPurchasedTileId = auc.tileId
             playEffect(.buyStamp)
             let msg = language == .zh
-                ? "🔨 成交！\(players[winnerId].name) 以 $\(auc.currentBid) 拍下【\(tile.name.zh)】！"
-                : "🔨 Sold! \(players[winnerId].name) won \(tile.name.en) for $\(auc.currentBid)!"
+                ? "🔨 成交！\(players[winnerId].name) 以 $\(auc.currentBid) 拍下【\(title)】！"
+                : "🔨 Sold! \(players[winnerId].name) won \(title) for $\(auc.currentBid)!"
             appendSystemLog(msg)
             showToast(msg, emoji: "🔨", accentHex: players[winnerId].persona.accentHex, tileId: auc.tileId)
         } else {
             let msg = language == .zh
-                ? "🔨 【\(tile.name.zh)】流拍，继续归小镇银行所有。"
-                : "🔨 No bids — \(tile.name.en) stays with the Bank."
+                ? "🔨 【\(title)】流拍，继续归小镇银行所有。"
+                : "🔨 No bids — \(title) stays with the Bank."
             appendSystemLog(msg)
         }
         auction = nil
@@ -1919,7 +2003,7 @@ public final class GameEngine: ObservableObject {
             guard remainingBankHouses > 0 else { return false }
         }
 
-        return players[playerId].cash >= tile.houseCost
+        return players[playerId].cash >= effectiveBuildCost(for: tileId)
     }
 
     @discardableResult
@@ -1929,14 +2013,35 @@ public final class GameEngine: ObservableObject {
             return false
         }
         let tile = BoardDefinition.tile(tileId)
-        players[playerId].cash -= tile.houseCost
-        let newCount = (ownership[tileId]?.houses ?? 0) + 1
-        ownership[tileId]?.houses = newCount
+        let cost = effectiveBuildCost(for: tileId)
+        players[playerId].cash -= cost
+        let isBigLot = config.isRichmanFunHD && BoardDefinition.bigLot(for: tileId) != nil
+        var updated = ownership[tileId] ?? PropertyOwnership(ownerId: playerId)
+        updated.houses += 1
+        let newCount = updated.houses
 
-        if newCount >= 5 {
+        if isBigLot {
+            let lm = preferredLandmark ?? updated.landmark ?? .shoppingMall
+            updated.landmark = lm
+            setOwnershipSynced(for: tileId, value: updated)
+            if lm == .researchLab {
+                players[playerId].pointTickets += 20
+            }
+            playEffect(newCount >= 5 ? .hotelFanfare : .houseBuild)
+            let title = tileDisplayTitle(for: tileId)
+            let msg = language == .zh
+                ? "\(lm.emoji) \(players[playerId].name) 在大型用地【\(title)】建成 Lv.\(newCount) \(lm.title.zh)！"
+                : "\(lm.emoji) \(players[playerId].name) built Lv.\(newCount) \(lm.title.en) on \(title)!"
+            appendSystemLog(msg)
+            showToast("\(lm.emoji) Lv.\(newCount) \(lm.title.text(language))!", emoji: lm.emoji, accentHex: players[playerId].persona.accentHex, tileId: tileId)
+        } else if newCount >= 5 {
             if config.isRichmanFunHD {
                 let lm = preferredLandmark ?? .shoppingMall
-                ownership[tileId]?.landmark = lm
+                updated.landmark = lm
+                setOwnershipSynced(for: tileId, value: updated)
+                if lm == .researchLab {
+                    players[playerId].pointTickets += 20
+                }
                 playEffect(.hotelFanfare)
                 let msg = language == .zh
                     ? "\(lm.emoji) \(players[playerId].name) 在【\(tile.name.zh)】落成了【\(lm.title.zh)】！"
@@ -1944,6 +2049,7 @@ public final class GameEngine: ObservableObject {
                 appendSystemLog(msg)
                 showToast(msg, emoji: lm.emoji, accentHex: "#F95A5A", tileId: tileId)
             } else {
+                setOwnershipSynced(for: tileId, value: updated)
                 playEffect(.hotelFanfare)
                 let msg = language == .zh
                     ? "🏨 \(players[playerId].name) 在【\(tile.name.zh)】落成了豪华大酒店！"
@@ -1952,10 +2058,11 @@ public final class GameEngine: ObservableObject {
                 showToast(msg, emoji: "🏨", accentHex: "#F95A5A", tileId: tileId)
             }
         } else {
+            setOwnershipSynced(for: tileId, value: updated)
             playEffect(.houseBuild)
             let msg = language == .zh
-                ? "🏠 \(players[playerId].name) 在【\(tile.name.zh)】建了第 \(newCount) 栋小屋！"
-                : "🏠 \(players[playerId].name) built House #\(newCount) on \(tile.name.en)!"
+                ? "🏠 \(players[playerId].name) 在【\(tile.name.zh)】升级到了 Lv.\(newCount) 建筑！"
+                : "🏠 \(players[playerId].name) upgraded \(tile.name.en) to Lv.\(newCount)!"
             appendSystemLog(msg)
         }
         return true
@@ -1979,17 +2086,21 @@ public final class GameEngine: ObservableObject {
             playEffect(.softError)
             return false
         }
-        let tile = BoardDefinition.tile(tileId)
-        let refund = tile.houseCost / 2
-        ownership[tileId]?.houses -= 1
-        if (ownership[tileId]?.houses ?? 0) < 5 {
-            ownership[tileId]?.landmark = nil
+        let refund = effectiveBuildCost(for: tileId) / 2
+        if var updated = ownership[tileId] {
+            updated.houses -= 1
+            let isBigLot = config.isRichmanFunHD && BoardDefinition.bigLot(for: tileId) != nil
+            if updated.houses == 0 || (!isBigLot && updated.houses < 5) {
+                updated.landmark = nil
+            }
+            setOwnershipSynced(for: tileId, value: updated)
         }
         players[playerId].cash += refund
         playEffect(.coinChime)
+        let title = tileDisplayTitle(for: tileId)
         let msg = language == .zh
-            ? "🔨 \(players[playerId].name) 拆售【\(tile.name.zh)】建筑，回笼 +$\(refund)"
-            : "🔨 \(players[playerId].name) sold a building on \(tile.name.en) for +$\(refund)"
+            ? "🔨 \(players[playerId].name) 拆售【\(title)】建筑，回笼 +$\(refund)"
+            : "🔨 \(players[playerId].name) sold a building on \(title) for +$\(refund)"
         appendSystemLog(msg)
         return true
     }
@@ -2011,12 +2122,16 @@ public final class GameEngine: ObservableObject {
             return false
         }
         let tile = BoardDefinition.tile(tileId)
-        ownership[tileId]?.isMortgaged = true
+        if var updated = ownership[tileId] {
+            updated.isMortgaged = true
+            setOwnershipSynced(for: tileId, value: updated)
+        }
         players[playerId].cash += tile.mortgageValue
         playEffect(.coinChime)
+        let title = tileDisplayTitle(for: tileId)
         let msg = language == .zh
-            ? "🏦 \(players[playerId].name) 抵押了【\(tile.name.zh)】，获得 +$\(tile.mortgageValue)"
-            : "🏦 \(players[playerId].name) mortgaged \(tile.name.en) for +$\(tile.mortgageValue)"
+            ? "🏦 \(players[playerId].name) 抵押了【\(title)】，获得 +$\(tile.mortgageValue)"
+            : "🏦 \(players[playerId].name) mortgaged \(title) for +$\(tile.mortgageValue)"
         appendSystemLog(msg)
         return true
     }
@@ -2035,11 +2150,15 @@ public final class GameEngine: ObservableObject {
         }
         let tile = BoardDefinition.tile(tileId)
         players[playerId].cash -= tile.unmortgageCost
-        ownership[tileId]?.isMortgaged = false
+        if var updated = ownership[tileId] {
+            updated.isMortgaged = false
+            setOwnershipSynced(for: tileId, value: updated)
+        }
         playEffect(.buyStamp)
+        let title = tileDisplayTitle(for: tileId)
         let msg = language == .zh
-            ? "✨ \(players[playerId].name) 以 $\(tile.unmortgageCost) 赎回了【\(tile.name.zh)】！"
-            : "✨ \(players[playerId].name) unmortgaged \(tile.name.en) for $\(tile.unmortgageCost)!"
+            ? "✨ \(players[playerId].name) 以 $\(tile.unmortgageCost) 赎回了【\(title)】！"
+            : "✨ \(players[playerId].name) unmortgaged \(title) for $\(tile.unmortgageCost)!"
         appendSystemLog(msg)
         return true
     }
@@ -2100,8 +2219,12 @@ public final class GameEngine: ObservableObject {
         players[a].jailFreeCards = players[a].jailFreeCards - proposal.offeredJailCards + proposal.requestedJailCards
         players[b].jailFreeCards = players[b].jailFreeCards - proposal.requestedJailCards + proposal.offeredJailCards
 
-        for tid in proposal.offeredTileIds { ownership[tid]?.ownerId = b }
-        for tid in proposal.requestedTileIds { ownership[tid]?.ownerId = a }
+        for tid in proposal.offeredTileIds {
+            if var prop = ownership[tid] { prop.ownerId = b; setOwnershipSynced(for: tid, value: prop) }
+        }
+        for tid in proposal.requestedTileIds {
+            if var prop = ownership[tid] { prop.ownerId = a; setOwnershipSynced(for: tid, value: prop) }
+        }
 
         let movedToB = players[a].strategyCards.filter { proposal.offeredCardIds.contains($0.id) }
         let movedToA = players[b].strategyCards.filter { proposal.requestedCardIds.contains($0.id) }

@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "filename": "pawn_mochi.png",
+      "idiom": "universal",
+      "scale": "1x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

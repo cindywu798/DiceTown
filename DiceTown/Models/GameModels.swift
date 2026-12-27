@@ -169,29 +169,52 @@ public enum CommercialLandmark: String, Codable, CaseIterable, Hashable, Sendabl
     case shoppingMall
     case researchLab
     case resortHotel
+    case energyStation
 
     public var title: LocalizedText {
         switch self {
-        case .shoppingMall: return LocalizedText("超级购物中心", "Mega Shopping Mall")
-        case .researchLab:  return LocalizedText("糖果研究所", "Candy Research Lab")
-        case .resortHotel:  return LocalizedText("星级度假酒店", "Grand Resort Hotel")
+        case .shoppingMall:  return LocalizedText("超级购物中心", "Mega Shopping Mall")
+        case .researchLab:   return LocalizedText("糖果研究所", "Candy Research Lab")
+        case .resortHotel:   return LocalizedText("星级度假酒店", "Grand Resort Hotel")
+        case .energyStation: return LocalizedText("阳光能源站", "Solar Energy Station")
         }
     }
 
     public var detail: LocalizedText {
         switch self {
-        case .shoppingMall: return LocalizedText("过路费额外 +25% 超级营收！", "+25% mega rent revenue on every visitor!")
-        case .researchLab:  return LocalizedText("每 2 轮自动研发并赠送 1 张免费道具卡！", "Crafts +1 free Strategy Card every 2 rounds!")
-        case .resortHotel:  return LocalizedText("踩中对手流连忘返，下回合原地再住一晚！", "Guests love it so much they stay 1 extra turn!")
+        case .shoppingMall:  return LocalizedText("过路费大幅加成（1.25×~1.6×）超级营收！", "Massive bonus rent revenue on every visitor!")
+        case .researchLab:   return LocalizedText("建造升级立刻 +20🎫，并定期研发免费道具卡！", "+20🎫 on build/upgrade + crafts free cards!")
+        case .resortHotel:   return LocalizedText("踩中对手流连忘返，下回合原地再住一晚！", "Guests love it so much they stay 1 extra turn!")
+        case .energyStation: return LocalizedText("按对手骰子点数额外加收 $15×步数 能源费！", "Adds +$15 × dice roll fuel surcharge to rent!")
         }
     }
 
     public var emoji: String {
         switch self {
-        case .shoppingMall: return "🏬"
-        case .researchLab:  return "🔬"
-        case .resortHotel:  return "🏨"
+        case .shoppingMall:  return "🏬"
+        case .researchLab:   return "🔬"
+        case .resortHotel:   return "🏨"
+        case .energyStation: return "⛽️"
         }
+    }
+}
+
+/// Authentic Richman 4 Fun HD 2-Tile Big Commercial Land Parcel (占两个格子的大型商业用地).
+public struct BigCommercialLot: Identifiable, Hashable, Sendable {
+    public let id: Int // primaryTileId
+    public let primaryTileId: Int
+    public let secondaryTileId: Int
+    public let name: LocalizedText
+    public let price: Int
+    public let buildCost: Int
+
+    public init(primaryTileId: Int, secondaryTileId: Int, name: LocalizedText, price: Int, buildCost: Int) {
+        self.id = primaryTileId
+        self.primaryTileId = primaryTileId
+        self.secondaryTileId = secondaryTileId
+        self.name = name
+        self.price = price
+        self.buildCost = buildCost
     }
 }
 
@@ -590,6 +613,10 @@ public enum AIPersona: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var avatarAsset: String {
         "avatar_\(rawValue)"
+    }
+
+    public var pawnAsset: String {
+        "pawn_\(rawValue)"
     }
 
     public var tokenEmoji: String {
@@ -991,6 +1018,7 @@ public enum TurnPhase: Equatable, Sendable {
     case rollingDice
     case movingPawn
     case landingBuyOrAuction(tileId: Int)
+    case landingOwnUpgrade(tileId: Int)
     case landmarkChoice(tileId: Int)
     case auction
     case cardShop

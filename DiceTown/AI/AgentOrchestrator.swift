@@ -139,16 +139,19 @@ public final class AgentOrchestrator: ObservableObject {
                 engine.completeMiniGame(ticketsEarned: earned)
             }
 
-        case .landmarkChoice(let tileId):
+        case .landmarkChoice(let tileId), .landingOwnUpgrade(let tileId):
             let pid = engine.currentPlayerIndex
             guard engine.players.indices.contains(pid), engine.players[pid].isAI else {
                 thinkingPlayerId = nil
                 return
             }
             launchAITask(playerId: pid, engine: engine) { [weak engine] in
-                guard let engine, case .landmarkChoice = engine.phase, engine.currentPlayerIndex == pid else { return }
-                engine.buildHouse(on: tileId, by: pid, preferredLandmark: .shoppingMall)
-                engine.phase = .postRoll
+                guard let engine, engine.currentPlayerIndex == pid else { return }
+                let pref: CommercialLandmark = engine.players[pid].persona == .panda ? .researchLab : (engine.players[pid].persona == .duck ? .resortHotel : .shoppingMall)
+                if engine.canBuildHouse(on: tileId, by: pid) && engine.players[pid].cash >= engine.effectiveBuildCost(for: tileId) + 160 {
+                    engine.buildHouse(on: tileId, by: pid, preferredLandmark: pref)
+                }
+                engine.skipOwnUpgrade()
             }
 
         case .landingBuyOrAuction(let tileId):

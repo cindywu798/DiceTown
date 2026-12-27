@@ -281,6 +281,31 @@ final class DiceTownEngineTests: XCTestCase {
         XCTAssertNil(engine.ownership[3]?.landmark)
     }
 
+    func testRichmanTwoTileBigCommercialLotSyncAndSpecialBuildings() {
+        let engine = makeRichmanEngine()
+        // Tiles 8 & 9 form a fused 2-Tile Big Commercial Lot (Mint Mega Plaza, price $220)
+        XCTAssertEqual(BoardDefinition.bigCommercialLots.count, 4)
+        XCTAssertEqual(BoardDefinition.linkedTileIds(for: 8, mode: .richmanFunHD), [8, 9])
+
+        engine.players[0].position = 8
+        engine.phase = .landingBuyOrAuction(tileId: 8)
+        let cashBefore = engine.players[0].cash
+        engine.buyCurrentProperty()
+
+        XCTAssertEqual(engine.players[0].cash, cashBefore - 220)
+        XCTAssertEqual(engine.ownership[8]?.ownerId, 0)
+        XCTAssertEqual(engine.ownership[9]?.ownerId, 0)
+
+        // Building Research Lab on tile 9 syncs BOTH 8 & 9 and awards +20 Point Tickets!
+        let ticketsBefore = engine.players[0].pointTickets
+        XCTAssertTrue(engine.buildHouse(on: 9, by: 0, preferredLandmark: .researchLab))
+        XCTAssertEqual(engine.ownership[8]?.houses, 1)
+        XCTAssertEqual(engine.ownership[9]?.houses, 1)
+        XCTAssertEqual(engine.ownership[8]?.landmark, .researchLab)
+        XCTAssertEqual(engine.ownership[9]?.landmark, .researchLab)
+        XCTAssertEqual(engine.players[0].pointTickets, ticketsBefore + 20)
+    }
+
     func testFullFourAIRichmanFunHDSimulationCompletesCleanly() {
         let engine = GameEngine()
         engine.soundEnabled = false

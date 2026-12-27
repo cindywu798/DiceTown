@@ -275,6 +275,27 @@ public enum BoardDefinition {
         }
     }
 
+    /// 4 iconic Richman 4 Fun HD 2-Tile Big Commercial Lots (占两个格子的大型商业用地), one on each avenue!
+    public static let bigCommercialLots: [BigCommercialLot] = [
+        BigCommercialLot(primaryTileId: 8,  secondaryTileId: 9,  name: LocalizedText("薄荷商业广场（2格）", "Mint Mega Plaza (2-Tile)"),   price: 220, buildCost: 100),
+        BigCommercialLot(primaryTileId: 13, secondaryTileId: 14, name: LocalizedText("樱花商业中心（2格）", "Sakura Trade Center (2-Tile)"), price: 300, buildCost: 120),
+        BigCommercialLot(primaryTileId: 23, secondaryTileId: 24, name: LocalizedText("枫叶大商圈（2格）",   "Maple Grand Plaza (2-Tile)"),   price: 440, buildCost: 150),
+        BigCommercialLot(primaryTileId: 31, secondaryTileId: 32, name: LocalizedText("翡翠金融中心（2格）", "Jade Sky Plaza (2-Tile)"),      price: 560, buildCost: 180)
+    ]
+
+    public static func bigLot(for tileId: Int) -> BigCommercialLot? {
+        bigCommercialLots.first { $0.primaryTileId == tileId || $0.secondaryTileId == tileId }
+    }
+
+    public static func isBigLotSecondary(_ tileId: Int) -> Bool {
+        bigCommercialLots.contains { $0.secondaryTileId == tileId }
+    }
+
+    public static func linkedTileIds(for tileId: Int, mode: GameMode) -> [Int] {
+        guard mode == .richmanFunHD, let big = bigLot(for: tileId) else { return [tileId] }
+        return [big.primaryTileId, big.secondaryTileId]
+    }
+
     public static func displayEmoji(for tile: BoardTile, mode: GameMode) -> String {
         guard mode == .richmanFunHD else { return tile.emoji }
         if tile.id == 10 { return "🏥" }

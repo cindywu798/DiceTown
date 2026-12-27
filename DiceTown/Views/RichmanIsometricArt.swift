@@ -23,7 +23,6 @@ public struct RichmanIslandBackdropView: View {
 
     public var body: some View {
         ZStack {
-            // 1. Ocean, 3D Square Seawall Island, Lush Emerald Courtyard, Cross Walkways & Koi Pond Bridge
             Canvas { ctx, size in
                 drawOceanAndWaves(ctx: &ctx, size: size)
                 drawSquareIslandBase(ctx: &ctx)
@@ -31,11 +30,9 @@ public struct RichmanIslandBackdropView: View {
             }
             .frame(width: RichmanMapLayout.canvasWidth, height: RichmanMapLayout.canvasHeight)
 
-            // 2. Central 4 FUN HD Marble Fountain Monument
             centralTownMonument
                 .position(RichmanMapLayout.isoPoint(gx: 5.0, gy: 5.0))
 
-            // 3. Decorative Landmarks (Ferris Wheel, Red City Tower), Sakura Trees, Pines & Boats
             ForEach(RichmanMapLayout.sceneryProps) { prop in
                 sceneryPropView(prop)
                     .position(prop.position)
@@ -81,72 +78,65 @@ public struct RichmanIslandBackdropView: View {
     }
 
     private func drawSquareIslandBase(ctx: inout GraphicsContext) {
-        // Shallow aqua reef glow around the square city island
         ctx.fill(isoQuad(gx0: -2.05, gy0: -2.05, gx1: 12.05, gy1: 12.05, yOffset: 24), with: .color(Color(hex: "#A8F0FC").opacity(0.5)))
 
-        // 3D Extruded Square Stone Seawall Cliff Sides (Left-front & Right-front)
         let wallDepth: CGFloat = 34
         let pLeft  = RichmanMapLayout.isoPoint(gx: -1.7, gy: 11.7)
         let pBot   = RichmanMapLayout.isoPoint(gx: 11.7, gy: 11.7)
         let pRight = RichmanMapLayout.isoPoint(gx: 11.7, gy: -1.7)
 
         var leftCliff = Path()
-        leftCliff.move(to: pLeft)
-        leftCliff.addLine(to: pBot)
+        leftCliff.move(to: pLeft); leftCliff.addLine(to: pBot)
         leftCliff.addLine(to: CGPoint(x: pBot.x, y: pBot.y + wallDepth))
         leftCliff.addLine(to: CGPoint(x: pLeft.x, y: pLeft.y + wallDepth))
         leftCliff.closeSubpath()
-        ctx.fill(leftCliff, with: .color(Color(hex: "#C59763")))
+        ctx.fill(leftCliff, with: .color(Color(hex: "#B58E63")))
         ctx.stroke(leftCliff, with: .color(CartoonPalette.ink), lineWidth: 3.5)
 
         var rightCliff = Path()
-        rightCliff.move(to: pBot)
-        rightCliff.addLine(to: pRight)
+        rightCliff.move(to: pBot); rightCliff.addLine(to: pRight)
         rightCliff.addLine(to: CGPoint(x: pRight.x, y: pRight.y + wallDepth))
         rightCliff.addLine(to: CGPoint(x: pBot.x, y: pBot.y + wallDepth))
         rightCliff.closeSubpath()
-        ctx.fill(rightCliff, with: .color(Color(hex: "#9E7447")))
+        ctx.fill(rightCliff, with: .color(Color(hex: "#8F6B46")))
         ctx.stroke(rightCliff, with: .color(CartoonPalette.ink), lineWidth: 3.5)
 
-        // Warm Cream Stone Seawall Boardwalk Deck
         let deck = isoQuad(gx0: -1.7, gy0: -1.7, gx1: 11.7, gy1: 11.7)
-        ctx.fill(deck, with: .color(Color(hex: "#F5E6C4")))
+        ctx.fill(deck, with: .color(Color(hex: "#F2E6CC")))
         ctx.stroke(deck, with: .color(CartoonPalette.ink), lineWidth: 4.5)
 
-        // Lush Sunny Emerald Isometric Grass City Base
-        let turf = isoQuad(gx0: -1.5, gy0: -1.5, gx1: 11.5, gy1: 11.5)
+        // Bright clean Richman city lawn framing the avenues and outer parcels
+        let turf = isoQuad(gx0: -1.52, gy0: -1.52, gx1: 11.52, gy1: 11.52)
         ctx.fill(
             turf,
             with: .radialGradient(
-                Gradient(colors: [Color(hex: "#C4F29B"), Color(hex: "#8AD773"), Color(hex: "#67BE5D")]),
+                Gradient(colors: [Color(hex: "#D5F7B4"), Color(hex: "#9EE084"), Color(hex: "#78C96C")]),
                 center: RichmanMapLayout.islandCenter,
                 startRadius: 80,
                 endRadius: 980
             )
         )
-        ctx.stroke(turf, with: .color(Color(hex: "#468944")), lineWidth: 4)
+        ctx.stroke(turf, with: .color(Color(hex: "#4B8B49")), lineWidth: 3.5)
 
-        // Crisp dark-gray city sidewalk apron directly under the 10x10 road loop
-        let roadOuter = isoQuad(gx0: -0.58, gy0: -0.58, gx1: 10.58, gy1: 10.58)
-        ctx.fill(roadOuter, with: .color(Color(hex: "#6C7888")))
-        ctx.stroke(roadOuter, with: .color(CartoonPalette.ink), lineWidth: 3)
+        // Continuous dark-slate curb apron beneath the 10x10 gray Richman road ribbon
+        let roadOuter = isoQuad(gx0: -0.56, gy0: -0.56, gx1: 10.56, gy1: 10.56)
+        ctx.fill(roadOuter, with: .color(Color(hex: "#586372")))
+        ctx.stroke(roadOuter, with: .color(Color(hex: "#38414D")), lineWidth: 3)
     }
 
     private func drawCentralSquarePark(ctx: inout GraphicsContext) {
-        // Lush inner 9x9 square town park courtyard
-        let innerPark = isoQuad(gx0: 0.62, gy0: 0.62, gx1: 9.38, gy1: 9.38)
+        let innerPark = isoQuad(gx0: 0.56, gy0: 0.56, gx1: 9.44, gy1: 9.44)
         ctx.fill(
             innerPark,
             with: .linearGradient(
-                Gradient(colors: [Color(hex: "#C5F59D"), Color(hex: "#8DDB76")]),
-                startPoint: RichmanMapLayout.isoPoint(gx: 0.62, gy: 0.62),
-                endPoint: RichmanMapLayout.isoPoint(gx: 9.38, gy: 9.38)
+                Gradient(colors: [Color(hex: "#D2F7AD"), Color(hex: "#98DF7E")]),
+                startPoint: RichmanMapLayout.isoPoint(gx: 0.56, gy: 0.56),
+                endPoint: RichmanMapLayout.isoPoint(gx: 9.44, gy: 9.44)
             )
         )
-        ctx.stroke(innerPark, with: .color(Color(hex: "#F3E2A9")), lineWidth: 7)
-        ctx.stroke(innerPark, with: .color(Color(hex: "#4A8746")), lineWidth: 2.5)
+        ctx.stroke(innerPark, with: .color(Color(hex: "#F5E5B0")), lineWidth: 7)
+        ctx.stroke(innerPark, with: .color(Color(hex: "#4D8A4B")), lineWidth: 2.5)
 
-        // Subtle sunlit isometric grass checkerboard stripes inside the park
         var gridLines = Path()
         for g in 2...8 {
             let gf = CGFloat(g)
@@ -157,21 +147,18 @@ public struct RichmanIslandBackdropView: View {
         }
         ctx.stroke(gridLines, with: .color(.white.opacity(0.22)), lineWidth: 2)
 
-        // Isometric Cross Stone Walkways (+) leading to the Central Fountain Plaza
-        let walkA = isoQuad(gx0: 4.55, gy0: 0.72, gx1: 5.45, gy1: 9.28)
-        let walkB = isoQuad(gx0: 0.72, gy0: 4.55, gx1: 9.28, gy1: 5.45)
-        ctx.fill(walkA, with: .color(Color(hex: "#F7ECCF")))
-        ctx.fill(walkB, with: .color(Color(hex: "#F7ECCF")))
+        let walkA = isoQuad(gx0: 4.55, gy0: 0.66, gx1: 5.45, gy1: 9.34)
+        let walkB = isoQuad(gx0: 0.66, gy0: 4.55, gx1: 9.34, gy1: 5.45)
+        ctx.fill(walkA, with: .color(Color(hex: "#F8EFD6")))
+        ctx.fill(walkB, with: .color(Color(hex: "#F8EFD6")))
         ctx.stroke(walkA, with: .color(Color(hex: "#C4A472")), lineWidth: 2)
         ctx.stroke(walkB, with: .color(Color(hex: "#C4A472")), lineWidth: 2)
 
-        // Central Square Marble Fountain Plaza
         let plaza = isoQuad(gx0: 3.85, gy0: 3.85, gx1: 6.15, gy1: 6.15)
-        ctx.fill(plaza, with: .color(Color(hex: "#FFF8E4")))
+        ctx.fill(plaza, with: .color(Color(hex: "#FFF9E8")))
         ctx.stroke(plaza, with: .color(Color(hex: "#D7A95A")), lineWidth: 5)
-        ctx.stroke(plaza, with: .color(CartoonPalette.ink.opacity(0.6)), lineWidth: 2)
+        ctx.stroke(plaza, with: .color(CartoonPalette.ink.opacity(0.55)), lineWidth: 2)
 
-        // Shimmering Isometric Koi Pond in the South-West Park Quadrant + Red Arched Bridge
         let pond = isoQuad(gx0: 1.55, gy0: 5.85, gx1: 4.15, gy1: 7.75)
         ctx.fill(
             pond,
@@ -182,9 +169,8 @@ public struct RichmanIslandBackdropView: View {
             )
         )
         ctx.stroke(pond, with: .color(Color(hex: "#FFF0BF")), lineWidth: 6)
-        ctx.stroke(pond, with: .color(CartoonPalette.ink.opacity(0.5)), lineWidth: 2)
+        ctx.stroke(pond, with: .color(CartoonPalette.ink.opacity(0.45)), lineWidth: 2)
 
-        // Classic Richman Red Arched Footbridge spanning the pond
         let bridge = isoQuad(gx0: 2.55, gy0: 5.65, gx1: 3.25, gy1: 7.95)
         ctx.fill(bridge, with: .color(Color(hex: "#E84848")))
         ctx.stroke(bridge, with: .color(CartoonPalette.ink), lineWidth: 2.8)
@@ -220,13 +206,9 @@ public struct RichmanIslandBackdropView: View {
             case "boat":
                 Text("⛵️").font(.system(size: 40)).shadow(color: .black.opacity(0.2), radius: 2, y: 3)
             case "ferris":
-                VStack(spacing: 0) {
-                    Text("🎡").font(.system(size: 62)).shadow(color: .black.opacity(0.24), radius: 3, y: 5)
-                }
+                Text("🎡").font(.system(size: 62)).shadow(color: .black.opacity(0.24), radius: 3, y: 5)
             case "tower":
-                VStack(spacing: 0) {
-                    Text("🗼").font(.system(size: 64)).shadow(color: .black.opacity(0.24), radius: 3, y: 5)
-                }
+                Text("🗼").font(.system(size: 64)).shadow(color: .black.opacity(0.24), radius: 3, y: 5)
             case "sakura":
                 ZStack {
                     Ellipse().fill(.black.opacity(0.16)).frame(width: 44, height: 18).offset(y: 22)
@@ -248,7 +230,7 @@ public struct RichmanIslandBackdropView: View {
     }
 }
 
-// MARK: - 2:1 Isometric Square Road Tile (Richman 4 Fun HD Beveled Stone Square)
+// MARK: - Authentic Richman 4 Fun HD Smooth Gray Road Square + Glossy Event Discs
 
 public struct RichmanRoadTileView: View {
     let tile: BoardTile
@@ -261,13 +243,13 @@ public struct RichmanRoadTileView: View {
     let isCurrentTile: Bool
     let language: AppLanguage
 
-    private let w: CGFloat = 142
-    private let h: CGFloat = 71
-    private let slab: CGFloat = 10
+    private let w: CGFloat = 148
+    private let h: CGFloat = 74
+    private let slab: CGFloat = 8
 
     public var body: some View {
         ZStack {
-            // 1. 3D Extruded Square Slab Thickness (Left-Front & Right-Front Bevels)
+            // 1. Flush Medium-Gray Richman Asphalt Square Tile (clean seams, zero pill clutter!)
             Canvas { ctx, size in
                 let cx = size.width / 2
                 let topY: CGFloat = 8
@@ -276,68 +258,89 @@ public struct RichmanRoadTileView: View {
                 let bot   = CGPoint(x: cx,         y: topY + h)
                 let left  = CGPoint(x: cx - w / 2, y: topY + h / 2)
 
-                // Left-front thickness
                 var leftFace = Path()
-                leftFace.move(to: left)
-                leftFace.addLine(to: bot)
+                leftFace.move(to: left); leftFace.addLine(to: bot)
                 leftFace.addLine(to: CGPoint(x: bot.x, y: bot.y + slab))
                 leftFace.addLine(to: CGPoint(x: left.x, y: left.y + slab))
                 leftFace.closeSubpath()
-                ctx.fill(leftFace, with: .color(Color(hex: "#6D7B8E")))
-                ctx.stroke(leftFace, with: .color(CartoonPalette.ink), lineWidth: 1.6)
+                ctx.fill(leftFace, with: .color(Color(hex: "#677382")))
 
-                // Right-front thickness
                 var rightFace = Path()
-                rightFace.move(to: bot)
-                rightFace.addLine(to: right)
+                rightFace.move(to: bot); rightFace.addLine(to: right)
                 rightFace.addLine(to: CGPoint(x: right.x, y: right.y + slab))
                 rightFace.addLine(to: CGPoint(x: bot.x, y: bot.y + slab))
                 rightFace.closeSubpath()
-                ctx.fill(rightFace, with: .color(Color(hex: "#505C6D")))
-                ctx.stroke(rightFace, with: .color(CartoonPalette.ink), lineWidth: 1.6)
+                ctx.fill(rightFace, with: .color(Color(hex: "#4E5968")))
 
-                // Top Square Stone Diamond Face
                 var topFace = Path()
-                topFace.move(to: top)
-                topFace.addLine(to: right)
-                topFace.addLine(to: bot)
-                topFace.addLine(to: left)
+                topFace.move(to: top); topFace.addLine(to: right); topFace.addLine(to: bot); topFace.addLine(to: left)
                 topFace.closeSubpath()
-                ctx.fill(topFace, with: .color(roadTopColor))
-                ctx.stroke(topFace, with: .color(isCurrentTile ? CartoonPalette.sunny : CartoonPalette.ink), lineWidth: isCurrentTile ? 4 : 2.2)
+                ctx.fill(topFace, with: .color(isCurrentTile ? Color(hex: "#AAB8C8") : Color(hex: "#939FA9")))
+                ctx.stroke(topFace, with: .color(isCurrentTile ? CartoonPalette.sunny : Color(hex: "#6B7684")), lineWidth: isCurrentTile ? 3.5 : 1.6)
 
-                // Inner crisp bevel diamond
-                let inset: CGFloat = 8
+                // Subtle inner asphalt sheen
+                let inset: CGFloat = 7
                 var inner = Path()
                 inner.move(to: CGPoint(x: top.x, y: top.y + inset * 0.5))
                 inner.addLine(to: CGPoint(x: right.x - inset, y: right.y))
                 inner.addLine(to: CGPoint(x: bot.x, y: bot.y - inset * 0.5))
                 inner.addLine(to: CGPoint(x: left.x + inset, y: left.y))
                 inner.closeSubpath()
-                ctx.stroke(inner, with: .color(.white.opacity(0.55)), lineWidth: 1.5)
+                ctx.stroke(inner, with: .color(.white.opacity(0.24)), lineWidth: 1.2)
 
-                // District Color Strip along the road edge touching its square land plot!
-                if let g = tile.colorGroup {
+                // Bright owner curb strip facing the bought lot (extra obvious ownership cue!)
+                if let ownerPersona {
                     var edge = Path()
                     switch plotSide {
-                    case 0: edge.move(to: left); edge.addLine(to: bot)
-                    case 1: edge.move(to: left); edge.addLine(to: top)
-                    case 2: edge.move(to: top);  edge.addLine(to: right)
+                    case 0: edge.move(to: left);  edge.addLine(to: bot)
+                    case 1: edge.move(to: left);  edge.addLine(to: top)
+                    case 2: edge.move(to: top);   edge.addLine(to: right)
                     default: edge.move(to: right); edge.addLine(to: bot)
                     }
-                    ctx.stroke(edge, with: .color(Color(hex: g.hexColor)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    ctx.stroke(edge, with: .color(Color(hex: ownerPersona.accentHex)), style: StrokeStyle(lineWidth: 6.5, lineCap: .round))
                 }
             }
             .frame(width: w + 8, height: h + slab + 16)
 
-            // 2. Center Medallion / Label printed directly on the isometric square road tile
-            centerTileLabel
-                .offset(y: -4)
+            // 2. Iconic Glossy 2:1 Foreshortened Richman Event Discs embedded right on the gray road!
+            if let disc = eventDiscSpec {
+                ZStack {
+                    Ellipse()
+                        .fill(Color.black.opacity(0.26))
+                        .frame(width: 82, height: 42)
+                        .offset(y: 3)
 
-            // 3. Floating Roaming Spirit / Time Bomb / Roadblock right on top of the road square!
+                    Ellipse()
+                        .fill(LinearGradient(colors: [disc.top, disc.bot], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 80, height: 40)
+                        .overlay(Ellipse().stroke(.white.opacity(0.75), lineWidth: 2))
+                        .overlay(Ellipse().stroke(CartoonPalette.ink, lineWidth: 1.6))
+
+                    Ellipse()
+                        .fill(.white.opacity(0.28))
+                        .frame(width: 52, height: 14)
+                        .offset(y: -8)
+
+                    Text(disc.label)
+                        .font(.system(size: disc.fontSize, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
+                }
+                .offset(y: -4)
+            } else if tile.isOwnable, let ownerPersona {
+                // Subtle colored ownership gem on the clean gray street
+                Circle()
+                    .fill(Color(hex: ownerPersona.accentHex))
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .shadow(color: Color(hex: ownerPersona.accentHex).opacity(0.55), radius: 3)
+                    .offset(y: -4)
+            }
+
+            // 3. Floating Roaming Spirit / Time Bomb / Roadblock right on top of the gray road!
             if let spirit {
                 Text(spirit.emoji)
-                    .font(.system(size: 26))
+                    .font(.system(size: 28))
                     .padding(4)
                     .background(Circle().fill(.white.opacity(0.96)))
                     .overlay(Circle().stroke(Color(hex: spirit.accentHex), lineWidth: 2.5))
@@ -345,14 +348,14 @@ public struct RichmanRoadTileView: View {
                     .offset(y: -30)
             } else if hasBomb {
                 Text("💣")
-                    .font(.system(size: 24))
+                    .font(.system(size: 25))
                     .padding(4)
                     .background(Circle().fill(Color(hex: "#FEE2E2")))
                     .overlay(Circle().stroke(CartoonPalette.coral, lineWidth: 2.2))
                     .offset(y: -26)
             } else if hasRoadblock {
                 Text("🚧")
-                    .font(.system(size: 24))
+                    .font(.system(size: 25))
                     .padding(4)
                     .background(Circle().fill(.white))
                     .overlay(Circle().stroke(CartoonPalette.ink, lineWidth: 2))
@@ -361,85 +364,49 @@ public struct RichmanRoadTileView: View {
         }
     }
 
-    @ViewBuilder
-    private var centerTileLabel: some View {
-        let shortName = BoardDefinition.displayShortName(for: tile, mode: .richmanFunHD, lang: language)
-        let emoji = BoardDefinition.displayEmoji(for: tile, mode: .richmanFunHD)
-
-        if let medColor = specialMedallionColor {
-            // Glossy Richman 4 Fun HD colored oval medallion embedded on the slate square tile!
-            HStack(spacing: 3) {
-                Text(emoji).font(.system(size: 14))
-                Text(shortName)
-                    .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(Capsule().fill(medColor))
-            .overlay(Capsule().stroke(.white.opacity(0.85), lineWidth: 1.5))
-            .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.4))
-            .shadow(color: .black.opacity(0.22), radius: 2, y: 2)
-        } else {
-            VStack(spacing: 0) {
-                HStack(spacing: 2) {
-                    Text(emoji).font(.system(size: 13))
-                    Text(shortName)
-                        .font(.system(size: 9.5, weight: .black, design: .rounded))
-                        .foregroundStyle(CartoonPalette.ink)
-                        .lineLimit(1)
-                }
-                if tile.price > 0 {
-                    Text("$\(tile.price)")
-                        .font(.system(size: 8.5, weight: .black, design: .rounded))
-                        .foregroundStyle(ownerPersona != nil ? Color(hex: ownerPersona!.accentHex) : Color(hex: "#4A5568"))
-                } else if tile.taxAmount > 0 {
-                    Text("-$\(tile.taxAmount)")
-                        .font(.system(size: 8.5, weight: .black, design: .rounded))
-                        .foregroundStyle(CartoonPalette.coral)
-                }
-            }
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Capsule().fill(.white.opacity(0.82)))
-        }
+    private struct DiscSpec {
+        let top: Color
+        let bot: Color
+        let label: String
+        let fontSize: CGFloat
     }
 
-    private var specialMedallionColor: Color? {
+    private var eventDiscSpec: DiscSpec? {
         if let ov = BoardDefinition.richmanOverlay(for: tile.id) {
             switch ov {
-            case .cardShop:       return Color(hex: "#2563EB") // Royal blue Card Shop
-            case .arcadeMiniGame: return Color(hex: "#DB2777") // Vivid pink Arcade
-            case .townBank:       return Color(hex: "#D97706") // Golden Bank
+            case .cardShop:
+                return DiscSpec(top: Color(hex: "#3B82F6"), bot: Color(hex: "#1D4ED8"), label: language == .zh ? "🎴卡片" : "CARD", fontSize: 12)
+            case .arcadeMiniGame:
+                return DiscSpec(top: Color(hex: "#34D399"), bot: Color(hex: "#059669"), label: language == .zh ? "🎮游戏" : "PLAY", fontSize: 12)
+            case .townBank:
+                return DiscSpec(top: Color(hex: "#FBBF24"), bot: Color(hex: "#D97706"), label: language == .zh ? "🏦银行" : "BANK", fontSize: 12)
             }
         }
         switch tile.kind {
-        case .go:          return Color(hex: "#E11D48")
-        case .jail:        return Color(hex: "#0284C7")
-        case .freeParking: return Color(hex: "#10B981")
-        case .goToJail:    return Color(hex: "#DC2626")
-        case .chance, .treasure: return Color(hex: "#7C3AED") // Classic purple NEWS / Fate medallion!
-        default:           return nil
-        }
-    }
-
-    private var roadTopColor: Color {
-        if ownership?.isMortgaged == true { return Color(hex: "#CBD5E1") }
-        switch tile.kind {
-        case .go:          return Color(hex: "#FFE082")
-        case .jail:        return Color(hex: "#C5E8FF")
-        case .freeParking: return Color(hex: "#B9F6CA")
-        case .goToJail:    return Color(hex: "#FFCDD2")
-        default:           return Color(hex: "#C9D4E2") // Authentic Richman slate-stone road square!
+        case .go:
+            return DiscSpec(top: Color(hex: "#FB7185"), bot: Color(hex: "#E11D48"), label: "GO!", fontSize: 14)
+        case .jail:
+            return DiscSpec(top: Color(hex: "#38BDF8"), bot: Color(hex: "#0284C7"), label: language == .zh ? "🏥诊所" : "HOSP", fontSize: 12)
+        case .freeParking:
+            return DiscSpec(top: Color(hex: "#4ADE80"), bot: Color(hex: "#16A34A"), label: language == .zh ? "⛲️公园" : "PARK", fontSize: 12)
+        case .goToJail:
+            return DiscSpec(top: Color(hex: "#F87171"), bot: Color(hex: "#DC2626"), label: language == .zh ? "🚓巡逻" : "STOP", fontSize: 12)
+        case .tax, .chance, .treasure:
+            return DiscSpec(top: Color(hex: "#A855F7"), bot: Color(hex: "#6D28D9"), label: "NEWS", fontSize: 13)
+        default:
+            return nil
         }
     }
 }
 
-// MARK: - 2:1 Isometric Square Land Plot & Growing 3D Isometric Buildings
+// MARK: - 1-Tile Square Land Plot (Starts NEUTRAL GRAY -> Bold Owner Color Rim & Richman Buildings!)
 
 public struct RichmanIsometricPlotView: View {
     let tile: BoardTile
     let ownership: PropertyOwnership?
     let ownerPersona: AIPersona?
+    let isTargetHighlight: Bool
+    let isJustBought: Bool
     let language: AppLanguage
 
     private let w: CGFloat = 140
@@ -447,130 +414,177 @@ public struct RichmanIsometricPlotView: View {
 
     public var body: some View {
         ZStack(alignment: .center) {
-            // 1. TRUE 2:1 ISOMETRIC SQUARE LAND PAD (Flush concrete/grass parcel with colored fence frame!)
+            // 1. TRUE 2:1 ISOMETRIC SQUARE LAND PAD (Starts NEUTRAL GRAY -> Vibrant Owner Rim!)
             squareLandPad
 
-            // 2. 3D Isometric Structure rising directly off the center of the square land pad!
+            // 2. Pulsing Golden Target Highlight when player can Buy or Upgrade this exact square!
+            if isTargetHighlight {
+                IsoDiamondShape()
+                    .stroke(Color(hex: "#FFE600"), lineWidth: 6)
+                    .frame(width: w + 8, height: h + 4)
+                    .shadow(color: Color(hex: "#FFD000"), radius: 10)
+            }
+
+            // 3. 3D Structure / Owned Totem / Gray Price Sign
             Group {
                 if let ov = BoardDefinition.richmanOverlay(for: tile.id) {
                     specialSquarePavilion(overlay: ov)
                 } else if tile.kind == .go {
-                    specialSquareLandmark(emoji: "🚩", label: language == .zh ? "起点" : "START", roof: Color(hex: "#F43F5E"), wall: Color(hex: "#FFF4D6"))
+                    specialSquareLandmark(emoji: "🚩", label: language == .zh ? "起点" : "START", roof: Color(hex: "#E11D48"), wall: Color(hex: "#FFF8E7"))
                 } else if tile.kind == .jail {
-                    specialSquareLandmark(emoji: "🏥", label: language == .zh ? "小镇诊所" : "Clinic", roof: Color(hex: "#38BDF8"), wall: Color(hex: "#FFFFFF"))
+                    specialSquareLandmark(emoji: "🏥", label: language == .zh ? "小镇诊所" : "Clinic", roof: Color(hex: "#0284C7"), wall: Color(hex: "#FFFFFF"))
                 } else if tile.kind == .freeParking {
-                    specialSquareLandmark(emoji: "⛲️", label: language == .zh ? "喷泉广场" : "Park", roof: Color(hex: "#2BB88E"), wall: Color(hex: "#F0FDF4"))
+                    specialSquareLandmark(emoji: "⛲️", label: language == .zh ? "市民公园" : "Park", roof: Color(hex: "#16A34A"), wall: Color(hex: "#F0FDF4"))
                 } else if tile.kind == .goToJail {
-                    specialSquareLandmark(emoji: "🚓", label: language == .zh ? "巡逻站" : "Patrol", roof: Color(hex: "#EF4444"), wall: Color(hex: "#EFF6FF"))
+                    specialSquareLandmark(emoji: "🚓", label: language == .zh ? "巡逻站" : "Patrol", roof: Color(hex: "#DC2626"), wall: Color(hex: "#EFF6FF"))
                 } else if tile.isOwnable {
                     ownableSquareStructure
                 }
             }
-            .offset(y: -18)
+            .offset(y: -16)
+
+            // 4. Floating Golden Buy Callout right above the target gray plot!
+            if isTargetHighlight && ownership == nil && tile.isOwnable {
+                Text(language == .zh ? "👇 买下 $\(tile.price)!" : "👇 BUY $\(tile.price)!")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundStyle(CartoonPalette.ink)
+                    .padding(.horizontal, 9).padding(.vertical, 3)
+                    .background(Capsule().fill(CartoonPalette.sunny))
+                    .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.8))
+                    .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
+                    .offset(y: -48)
+            } else if isJustBought {
+                Text(language == .zh ? "✨ 已购入!" : "✨ OWNED!")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9).padding(.vertical, 3)
+                    .background(Capsule().fill(ownerPersona.map { Color(hex: $0.accentHex) } ?? CartoonPalette.mint))
+                    .overlay(Capsule().stroke(.white, lineWidth: 1.6))
+                    .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
+                    .offset(y: -48)
+            }
         }
-        .frame(width: 146, height: 120)
+        .frame(width: 152, height: 128)
     }
 
     private var squareLandPad: some View {
         let ownerColor = ownerPersona.map { Color(hex: $0.accentHex) }
-        let groupColor = tile.colorGroup.map { Color(hex: $0.hexColor) } ?? Color(hex: "#60A5FA")
         let isSpecial = !tile.isOwnable || BoardDefinition.richmanOverlay(for: tile.id) != nil
 
         return ZStack {
-            // Subtle extruded square pad base thickness
+            // Extruded 3D concrete base edge
             IsoDiamondShape()
-                .fill(Color(hex: "#7F8C8D"))
+                .fill(ownerColor?.opacity(0.75) ?? Color(hex: "#717C8A"))
                 .frame(width: w, height: h)
-                .offset(y: 6)
+                .offset(y: 7)
 
-            // Main square pad surface (pale concrete when owned/special, bright manicured grass when unowned!)
+            // Main square pad:
+            // - UNOWNED = NEUTRAL GRAY CONCRETE (#D0D7E0 with #8C97A6 gray border)
+            // - OWNED   = CRISP PURE WHITE CONCRETE with BOLD 8.5pt OWNER-COLORED FRAME (exact image.png style!)
             IsoDiamondShape()
                 .fill(
                     isSpecial
-                        ? Color(hex: "#F8F3E4")
-                        : (ownership != nil ? Color(hex: "#F3F5F8") : Color(hex: "#DDF6B6"))
+                        ? Color(hex: "#F6F2E7")
+                        : (ownership != nil ? Color.white : Color(hex: "#D0D7E0"))
                 )
                 .frame(width: w, height: h)
                 .overlay(
                     IsoDiamondShape()
                         .stroke(
-                            ownerColor ?? (isSpecial ? Color(hex: "#C59E62") : groupColor),
-                            lineWidth: ownerColor != nil ? 6.5 : 3.2
+                            ownerColor ?? (isSpecial ? Color(hex: "#B59560") : Color(hex: "#8F9AA8")),
+                            lineWidth: ownerColor != nil ? 8.5 : 3.2
                         )
                 )
                 .overlay(
                     IsoDiamondShape()
-                        .stroke(CartoonPalette.ink, lineWidth: 2)
+                        .stroke(CartoonPalette.ink.opacity(ownership != nil ? 0.9 : 0.65), lineWidth: 2)
                 )
+
+            // Subtle gray concrete seam cross on unowned gray plots
+            if !isSpecial && ownership == nil {
+                Path { p in
+                    p.move(to: CGPoint(x: w * 0.28, y: h * 0.28))
+                    p.addLine(to: CGPoint(x: w * 0.72, y: h * 0.72))
+                    p.move(to: CGPoint(x: w * 0.72, y: h * 0.28))
+                    p.addLine(to: CGPoint(x: w * 0.28, y: h * 0.72))
+                }
+                .stroke(Color.white.opacity(0.35), lineWidth: 1.2)
+                .frame(width: w, height: h)
+            }
         }
-        .opacity(ownership?.isMortgaged == true ? 0.62 : 1.0)
+        .opacity(ownership?.isMortgaged == true ? 0.58 : 1.0)
     }
 
     @ViewBuilder
     private var ownableSquareStructure: some View {
-        let roofColor = tile.colorGroup.map { Color(hex: $0.hexColor) } ?? Color(hex: "#60A5FA")
-        let ownerColor = ownerPersona.map { Color(hex: $0.accentHex) } ?? roofColor
+        let ownerColor = ownerPersona.map { Color(hex: $0.accentHex) } ?? Color(hex: "#E63946")
 
         if let prop = ownership {
             let level = prop.houses
             if level == 0 {
-                // Owned empty square land plot with waving owner flag + character badge!
+                // SUPER OBVIOUS OWNED EMPTY SQUARE: Glowing owner totem + avatar badge + owner color banner!
                 VStack(spacing: 1) {
-                    HStack(spacing: 2) {
-                        Text("🚩").font(.system(size: 20))
+                    ZStack {
+                        Circle()
+                            .fill(ownerColor)
+                            .frame(width: 38, height: 38)
+                            .overlay(Circle().stroke(.white, lineWidth: 2.5))
+                            .overlay(Circle().stroke(CartoonPalette.ink, lineWidth: 1.5))
+                            .shadow(color: ownerColor.opacity(0.5), radius: 4, y: 3)
                         if let persona = ownerPersona {
-                            CartoonAvatarView(persona: persona, size: 24, ringColor: ownerColor, showShadow: false)
+                            Image(persona.avatarAsset)
+                                .resizable().scaledToFill()
+                                .frame(width: 30, height: 30)
+                                .clipShape(Circle())
                         }
                     }
-                    Text(language == .zh ? "已购空地" : "OWNED")
-                        .font(.system(size: 8.5, weight: .black, design: .rounded))
+                    Text("\(ownerPersona?.defaultName.text(language) ?? "")")
+                        .font(.system(size: 9, weight: .black, design: .rounded))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 6).padding(.vertical, 1.5)
+                        .padding(.horizontal, 7).padding(.vertical, 1.5)
                         .background(Capsule().fill(ownerColor))
-                        .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.2))
+                        .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.3))
                 }
-                .offset(y: 6)
+                .offset(y: 4)
             } else {
-                // True 3D Isometric Square Cube/Tower rising directly off the square plot!
-                Iso3DBuildingView(
+                // Authentic Richman 4 Fun HD Lv.1-5 3D Buildings (blue skylight shop -> red townhouse -> gold-blue skyscraper!)
+                RichmanSmallBuilding3DView(
                     level: level,
-                    roofColor: roofColor,
                     ownerColor: ownerColor,
                     landmarkEmoji: level >= 5 ? (prop.landmark?.emoji ?? "🏨") : nil
                 )
             }
         } else {
-            // Unowned Square Plot with crisp FOR-SALE price post!
+            // Unowned Neutral GRAY Square Lot Price Sign
             VStack(spacing: 0) {
+                Text(tile.shortName.text(language))
+                    .font(.system(size: 8.5, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Color(hex: "#475569"))
                 Text("$\(tile.price)")
                     .font(.system(size: 11, weight: .black, design: .rounded))
-                    .foregroundStyle(CartoonPalette.ink)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(hex: "#FFF8D6")))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(CartoonPalette.ink, lineWidth: 1.8))
-                    .shadow(color: .black.opacity(0.18), radius: 2, y: 2)
-                Rectangle()
-                    .fill(Color(hex: "#8D5A36"))
-                    .frame(width: 4, height: 11)
+                    .foregroundStyle(Color(hex: "#334155"))
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(hex: "#F1F5F9")))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color(hex: "#64748B"), lineWidth: 1.6))
             }
-            .offset(y: 10)
+            .offset(y: 12)
         }
     }
 
     private func specialSquarePavilion(overlay: RichmanTileOverlay) -> some View {
         switch overlay {
         case .cardShop:
-            return specialSquareLandmark(emoji: "🏪", label: language == .zh ? "卡片屋" : "Shop", roof: Color(hex: "#2563EB"), wall: Color(hex: "#FFFBEB"))
+            return specialSquareLandmark(emoji: "🏪", label: language == .zh ? "卡片屋" : "Shop", roof: Color(hex: "#2563EB"), wall: Color(hex: "#FFFFFF"))
         case .arcadeMiniGame:
-            return specialSquareLandmark(emoji: "🕹️", label: language == .zh ? "游乐场" : "Arcade", roof: Color(hex: "#EC4899"), wall: Color(hex: "#FDF2F8"))
+            return specialSquareLandmark(emoji: "🕹️", label: language == .zh ? "游乐场" : "Arcade", roof: Color(hex: "#10B981"), wall: Color(hex: "#F0FDF4"))
         case .townBank:
-            return specialSquareLandmark(emoji: "🏦", label: language == .zh ? "大银行" : "Bank", roof: Color(hex: "#F59E0B"), wall: Color(hex: "#EFF6FF"))
+            return specialSquareLandmark(emoji: "🏦", label: language == .zh ? "大银行" : "Bank", roof: Color(hex: "#D97706"), wall: Color(hex: "#FFFBEB"))
         }
     }
 
     private func specialSquareLandmark(emoji: String, label: String, roof: Color, wall: Color) -> some View {
         ZStack(alignment: .bottom) {
-            Iso3DBuildingView(level: 2, roofColor: roof, ownerColor: roof, landmarkEmoji: emoji, wallTint: wall)
+            RichmanSmallBuilding3DView(level: 2, ownerColor: roof, landmarkEmoji: emoji, forcedRoof: roof, forcedWall: wall)
             Text(label)
                 .font(.system(size: 9.5, weight: .black, design: .rounded))
                 .foregroundStyle(.white)
@@ -582,39 +596,201 @@ public struct RichmanIsometricPlotView: View {
     }
 }
 
-// MARK: - True 3D Isometric Extruded Square Building (Lv.1 Cottage -> Lv.5 Skyscraper Landmark)
+// MARK: - 2-Tile BIG COMMERCIAL LOT (占两个格子的大型商业用地 — Fused 2x1 Isometric Concrete Plaza + Mega Complex!)
 
-public struct Iso3DBuildingView: View {
-    let level: Int
-    let roofColor: Color
-    let ownerColor: Color
-    let landmarkEmoji: String?
-    var wallTint: Color = Color(hex: "#FFFDF6")
+public struct RichmanBigCommercialPlotView: View {
+    let lot: BigCommercialLot
+    let primaryNode: RichmanMapNode
+    let secondaryNode: RichmanMapNode
+    let ownership: PropertyOwnership?
+    let ownerPersona: AIPersona?
+    let isTargetHighlight: Bool
+    let isJustBought: Bool
+    let language: AppLanguage
+
+    /// True if the 2-tile lot extends along grid X (gx); false if it extends along grid Y (gy).
+    private var spansGridX: Bool { primaryNode.plotGY == secondaryNode.plotGY }
 
     public var body: some View {
-        let clamped = max(1, min(5, level))
-        let rx: CGFloat = clamped >= 5 ? 35 : (clamped >= 3 ? 31 : 27)
+        let ownerColor = ownerPersona.map { Color(hex: $0.accentHex) }
+        let halfW = RichmanMapLayout.halfW
+        let halfH = RichmanMapLayout.halfH
+
+        return ZStack {
+            // 1. Giant Seamless 2x1 Isometric Parallelogram Concrete Slab (GRAY when unowned -> Bold Owner Color Rim!)
+            Canvas { ctx, size in
+                let cx = size.width / 2
+                let cy = size.height / 2
+
+                // Build exact 2x1 fused parallelogram vertices relative to midpoint (cx, cy)
+                let pts: [CGPoint]
+                if spansGridX {
+                    // Spans 2 units along gx (down-right) and 1 unit along gy (down-left)
+                    let dx = halfW * 0.96
+                    let dy = halfH * 0.96
+                    let pTop   = CGPoint(x: cx - dx * 0.5, y: cy - dy * 1.5)
+                    let pRight = CGPoint(x: cx + dx * 1.5, y: cy + dy * 0.5)
+                    let pBot   = CGPoint(x: cx + dx * 0.5, y: cy + dy * 1.5)
+                    let pLeft  = CGPoint(x: cx - dx * 1.5, y: cy - dy * 0.5)
+                    pts = [pTop, pRight, pBot, pLeft]
+                } else {
+                    // Spans 1 unit along gx (down-right) and 2 units along gy (down-left)
+                    let dx = halfW * 0.96
+                    let dy = halfH * 0.96
+                    let pTop   = CGPoint(x: cx + dx * 0.5, y: cy - dy * 1.5)
+                    let pRight = CGPoint(x: cx + dx * 1.5, y: cy - dy * 0.5)
+                    let pBot   = CGPoint(x: cx - dx * 0.5, y: cy + dy * 1.5)
+                    let pLeft  = CGPoint(x: cx - dx * 1.5, y: cy + dy * 0.5)
+                    pts = [pTop, pRight, pBot, pLeft]
+                }
+
+                func poly(_ list: [CGPoint], yo: CGFloat = 0) -> Path {
+                    var p = Path()
+                    p.move(to: CGPoint(x: list[0].x, y: list[0].y + yo))
+                    for pt in list.dropFirst() { p.addLine(to: CGPoint(x: pt.x, y: pt.y + yo)) }
+                    p.closeSubpath()
+                    return p
+                }
+
+                // 3D base slab thickness
+                ctx.fill(poly(pts, yo: 9), with: .color(ownerColor?.opacity(0.78) ?? Color(hex: "#677280")))
+
+                // Main 2x1 concrete slab (NEUTRAL GRAY when unowned, PURE WHITE + BOLD OWNER RIM when owned!)
+                let mainSlab = poly(pts)
+                ctx.fill(mainSlab, with: .color(ownership != nil ? .white : Color(hex: "#C7D0DC")))
+                ctx.stroke(mainSlab, with: .color(ownerColor ?? Color(hex: "#8491A2")), lineWidth: ownerColor != nil ? 9.5 : 4)
+                ctx.stroke(mainSlab, with: .color(CartoonPalette.ink.opacity(ownership != nil ? 0.92 : 0.7)), lineWidth: 2.2)
+
+                // Golden pulsing purchase highlight ring
+                if isTargetHighlight {
+                    ctx.stroke(mainSlab, with: .color(Color(hex: "#FFE600")), lineWidth: 6.5)
+                }
+
+                // Subtle construction markings when unowned gray 2-tile lot
+                if ownership == nil {
+                    var dash = Path()
+                    dash.move(to: CGPoint(x: (pts[0].x + pts[3].x) * 0.5, y: (pts[0].y + pts[3].y) * 0.5))
+                    dash.addLine(to: CGPoint(x: (pts[1].x + pts[2].x) * 0.5, y: (pts[1].y + pts[2].y) * 0.5))
+                    ctx.stroke(dash, with: .color(.white.opacity(0.42)), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                }
+            }
+            .frame(width: 280, height: 180)
+
+            // 2. Giant 2-Tile Commercial Structure / Unowned Big-Lot Sign / Owned Mega Plaza Totem
+            if let prop = ownership {
+                if prop.houses == 0 {
+                    VStack(spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text("🏗️").font(.system(size: 22))
+                            if let persona = ownerPersona {
+                                Image(persona.avatarAsset)
+                                    .resizable().scaledToFill()
+                                    .frame(width: 34, height: 34)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                                    .overlay(Circle().stroke(CartoonPalette.ink, lineWidth: 1.5))
+                            }
+                        }
+                        Text(language == .zh ? "2格商业地 · \(ownerPersona?.defaultName.text(language) ?? "")" : "2-Tile · \(ownerPersona?.defaultName.text(language) ?? "")")
+                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9).padding(.vertical, 2)
+                            .background(Capsule().fill(ownerColor ?? CartoonPalette.coral))
+                            .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.4))
+                    }
+                    .offset(y: -4)
+                } else {
+                    // GIANT 2-TILE COMMERCIAL MEGA-COMPLEX (Shopping Mall dome / Grand Hotel / Research Lab / Energy Station!)
+                    RichmanBigComplex3DView(
+                        landmark: prop.landmark ?? .shoppingMall,
+                        level: prop.houses,
+                        spansGridX: spansGridX,
+                        ownerColor: ownerColor ?? CartoonPalette.coral,
+                        language: language
+                    )
+                    .offset(y: -CGFloat(28 + max(1, min(5, prop.houses)) * 7) * 0.5 - 1)
+                }
+            } else {
+                VStack(spacing: 2) {
+                    Text(language == .zh ? "🏗️ 大型用地 (占2格)" : "🏗️ BIG LOT (2-TILE)")
+                        .font(.system(size: 10, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(Color(hex: "#64748B")))
+                        .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.3))
+                    Text("$\(lot.price)")
+                        .font(.system(size: 12.5, weight: .black, design: .rounded))
+                        .foregroundStyle(Color(hex: "#1E293B"))
+                        .padding(.horizontal, 9).padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: "#F1F5F9")))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(hex: "#64748B"), lineWidth: 1.8))
+                }
+                .offset(y: 0)
+            }
+
+            if isTargetHighlight && ownership == nil {
+                Text(language == .zh ? "👇 2格商业大地 $\(lot.price)!" : "👇 2-TILE LOT $\(lot.price)!")
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .foregroundStyle(CartoonPalette.ink)
+                    .padding(.horizontal, 10).padding(.vertical, 3.5)
+                    .background(Capsule().fill(CartoonPalette.sunny))
+                    .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 2))
+                    .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+                    .offset(y: -52)
+            } else if isJustBought {
+                Text(language == .zh ? "✨ 购得2格大地!" : "✨ 2-TILE OWNED!")
+                    .font(.system(size: 11.5, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 3)
+                    .background(Capsule().fill(ownerColor ?? CartoonPalette.mint))
+                    .overlay(Capsule().stroke(.white, lineWidth: 1.6))
+                    .offset(y: -52)
+            }
+        }
+        .frame(width: 280, height: 180)
+        .opacity(ownership?.isMortgaged == true ? 0.58 : 1.0)
+    }
+}
+
+// MARK: - Authentic Richman 4 Fun HD 1-Tile 3D Buildings (Modeled on image.png!)
+
+public struct RichmanSmallBuilding3DView: View {
+    let level: Int
+    let ownerColor: Color
+    let landmarkEmoji: String?
+    var forcedRoof: Color? = nil
+    var forcedWall: Color? = nil
+
+    public var body: some View {
+        let lv = max(1, min(5, level))
+        let rx: CGFloat = lv >= 4 ? 32 : 28
         let ry: CGFloat = rx * 0.5
-        let wallH: CGFloat = CGFloat(12 + clamped * 7 + (clamped >= 5 ? 4 : 0))
-        let pitchH: CGFloat = clamped <= 2 ? 14 : (clamped >= 5 ? 12 : 6)
-        let totalH: CGFloat = wallH + ry * 2 + pitchH + 14
+        let wallH: CGFloat = CGFloat(16 + lv * 8 + (lv >= 4 ? 4 : 0))
+        let spireH: CGFloat = lv >= 4 ? 18 : (lv == 2 ? 10 : 0)
+        let totalH: CGFloat = wallH + ry * 2 + spireH + 16
+
+        // Authentic image.png building palettes by tier:
+        // Lv.1 = Crisp white + sky-blue solar skylight shop
+        // Lv.2 = Crisp white + red roof townhouse
+        // Lv.3 = Warm stone + blue glass city apartment
+        // Lv.4-5 = Golden-framed blue-glass skyscraper tower with crystal blue pyramid spire!
+        let isGoldTower = lv >= 4 && forcedRoof == nil
+        let leftWallCol: Color = forcedWall ?? (isGoldTower ? Color(hex: "#FBBF24") : Color(hex: "#FFFFFF"))
+        let rightWallCol: Color = isGoldTower ? Color(hex: "#D97706") : Color(hex: "#E2E8F0")
+        let roofCol: Color = forcedRoof ?? (lv == 1 ? Color(hex: "#38BDF8") : (lv == 2 ? Color(hex: "#E11D48") : (lv == 3 ? Color(hex: "#64748B") : Color(hex: "#38BDF8"))))
 
         return ZStack(alignment: .top) {
             Canvas { ctx, size in
                 let cx = size.width / 2
                 let baseY = size.height - 6
-                // Bottom diamond vertices of the 3D square footprint
                 let bBot   = CGPoint(x: cx,      y: baseY)
                 let bLeft  = CGPoint(x: cx - rx, y: baseY - ry)
                 let bRight = CGPoint(x: cx + rx, y: baseY - ry)
-
-                // Top diamond vertices of the walls
                 let tBot   = CGPoint(x: cx,      y: baseY - wallH)
                 let tLeft  = CGPoint(x: cx - rx, y: baseY - ry - wallH)
                 let tRight = CGPoint(x: cx + rx, y: baseY - ry - wallH)
                 let tTop   = CGPoint(x: cx,      y: baseY - ry * 2 - wallH)
 
-                // Soft isometric ground shadow
                 var shadow = Path()
                 shadow.move(to: CGPoint(x: bLeft.x - 4, y: bLeft.y + 2))
                 shadow.addLine(to: CGPoint(x: bBot.x, y: bBot.y + 4))
@@ -623,25 +799,22 @@ public struct Iso3DBuildingView: View {
                 shadow.closeSubpath()
                 ctx.fill(shadow, with: .color(.black.opacity(0.2)))
 
-                // Left sunlit 3D facade
-                var leftWall = Path()
-                leftWall.move(to: bLeft); leftWall.addLine(to: bBot); leftWall.addLine(to: tBot); leftWall.addLine(to: tLeft); leftWall.closeSubpath()
-                ctx.fill(leftWall, with: .color(clamped >= 4 ? Color(hex: "#E6F4FF") : wallTint))
-                ctx.stroke(leftWall, with: .color(CartoonPalette.ink), lineWidth: 1.8)
+                var lWall = Path()
+                lWall.move(to: bLeft); lWall.addLine(to: bBot); lWall.addLine(to: tBot); lWall.addLine(to: tLeft); lWall.closeSubpath()
+                ctx.fill(lWall, with: .color(leftWallCol))
+                ctx.stroke(lWall, with: .color(CartoonPalette.ink), lineWidth: 1.8)
 
-                // Right shaded 3D facade
-                var rightWall = Path()
-                rightWall.move(to: bBot); rightWall.addLine(to: bRight); rightWall.addLine(to: tRight); rightWall.addLine(to: tBot); rightWall.closeSubpath()
-                ctx.fill(rightWall, with: .color(clamped >= 4 ? Color(hex: "#BFDBFE") : Color(hex: "#EADBC6")))
-                ctx.stroke(rightWall, with: .color(CartoonPalette.ink), lineWidth: 1.8)
+                var rWall = Path()
+                rWall.move(to: bBot); rWall.addLine(to: bRight); rWall.addLine(to: tRight); rWall.addLine(to: tBot); rWall.closeSubpath()
+                ctx.fill(rWall, with: .color(rightWallCol))
+                ctx.stroke(rWall, with: .color(CartoonPalette.ink), lineWidth: 1.8)
 
-                // Isometric perspective windows on both walls!
-                let floors = min(4, clamped)
-                for f in 0..<floors {
-                    let frac = (CGFloat(f) + 0.52) / CGFloat(floors + 0)
+                // Sunlit blue glass windows (tall vertical glass curtain on Lv.4-5 gold tower!)
+                let rows = min(4, lv)
+                for f in 0..<rows {
+                    let frac = (CGFloat(f) + 0.5) / CGFloat(rows)
                     let wy = baseY - wallH * frac + 2
                     for col in [0.30, 0.70] as [CGFloat] {
-                        // Left wall window quad
                         let lx = bLeft.x + (bBot.x - bLeft.x) * col
                         let ly = wy - ry * (1 - col)
                         var lw = Path()
@@ -650,10 +823,9 @@ public struct Iso3DBuildingView: View {
                         lw.addLine(to: CGPoint(x: lx + 4, y: ly + 5))
                         lw.addLine(to: CGPoint(x: lx - 4, y: ly + 1))
                         lw.closeSubpath()
-                        ctx.fill(lw, with: .color(clamped >= 5 ? Color(hex: "#FDE047") : Color(hex: "#58C4F6")))
+                        ctx.fill(lw, with: .color(isGoldTower ? Color(hex: "#7DD3FC") : Color(hex: "#38BDF8")))
                         ctx.stroke(lw, with: .color(CartoonPalette.ink), lineWidth: 0.9)
 
-                        // Right wall window quad
                         let rxp = bBot.x + (bRight.x - bBot.x) * col
                         let ryp = wy - ry * col
                         var rw = Path()
@@ -662,41 +834,184 @@ public struct Iso3DBuildingView: View {
                         rw.addLine(to: CGPoint(x: rxp + 4, y: ryp + 1))
                         rw.addLine(to: CGPoint(x: rxp - 4, y: ryp + 5))
                         rw.closeSubpath()
-                        ctx.fill(rw, with: .color(clamped >= 5 ? Color(hex: "#FACC15") : Color(hex: "#38BDF8")))
+                        ctx.fill(rw, with: .color(isGoldTower ? Color(hex: "#38BDF8") : Color(hex: "#0EA5E9")))
                         ctx.stroke(rw, with: .color(CartoonPalette.ink), lineWidth: 0.9)
                     }
                 }
 
-                // 3D Isometric Roof (Pitched Pyramid for Lv.1-2, Flat Colored Roof + Parapet for Lv.3-4, Golden Spire Crown for Lv.5!)
-                if clamped <= 2 || clamped >= 5 {
-                    let peak = CGPoint(x: cx, y: tTop.y + ry - pitchH)
-                    var leftRoof = Path()
-                    leftRoof.move(to: tLeft); leftRoof.addLine(to: tBot); leftRoof.addLine(to: peak); leftRoof.closeSubpath()
-                    ctx.fill(leftRoof, with: .color(clamped >= 5 ? Color(hex: "#FBBF24") : roofColor))
-                    ctx.stroke(leftRoof, with: .color(CartoonPalette.ink), lineWidth: 1.8)
-
-                    var rightRoof = Path()
-                    rightRoof.move(to: tBot); rightRoof.addLine(to: tRight); rightRoof.addLine(to: peak); rightRoof.closeSubpath()
-                    ctx.fill(rightRoof, with: .color(clamped >= 5 ? Color(hex: "#D97706") : roofColor.opacity(0.82)))
-                    ctx.stroke(rightRoof, with: .color(CartoonPalette.ink), lineWidth: 1.8)
+                // Roof: Flat blue skylight deck (Lv.1/3), pitched red cap (Lv.2), or crystal blue glass spire (Lv.4-5)!
+                if spireH > 0 {
+                    let pk = CGPoint(x: cx, y: tTop.y + ry - spireH)
+                    var lr = Path()
+                    lr.move(to: tLeft); lr.addLine(to: tBot); lr.addLine(to: pk); lr.closeSubpath()
+                    ctx.fill(lr, with: .color(roofCol))
+                    ctx.stroke(lr, with: .color(CartoonPalette.ink), lineWidth: 1.8)
+                    var rr = Path()
+                    rr.move(to: tBot); rr.addLine(to: tRight); rr.addLine(to: pk); rr.closeSubpath()
+                    ctx.fill(rr, with: .color(roofCol.opacity(0.8)))
+                    ctx.stroke(rr, with: .color(CartoonPalette.ink), lineWidth: 1.8)
                 } else {
-                    var flatRoof = Path()
-                    flatRoof.move(to: tTop); flatRoof.addLine(to: tRight); flatRoof.addLine(to: tBot); flatRoof.addLine(to: tLeft); flatRoof.closeSubpath()
-                    ctx.fill(flatRoof, with: .color(roofColor))
-                    ctx.stroke(flatRoof, with: .color(CartoonPalette.ink), lineWidth: 1.8)
+                    var flat = Path()
+                    flat.move(to: tTop); flat.addLine(to: tRight); flat.addLine(to: tBot); flat.addLine(to: tLeft); flat.closeSubpath()
+                    ctx.fill(flat, with: .color(roofCol))
+                    ctx.stroke(flat, with: .color(CartoonPalette.ink), lineWidth: 1.8)
+                    // Skylight grid cross on Lv.1 blue glass roof!
+                    var cross = Path()
+                    cross.move(to: CGPoint(x: (tTop.x + tLeft.x) * 0.5, y: (tTop.y + tLeft.y) * 0.5))
+                    cross.addLine(to: CGPoint(x: (tRight.x + tBot.x) * 0.5, y: (tRight.y + tBot.y) * 0.5))
+                    ctx.stroke(cross, with: .color(.white.opacity(0.75)), lineWidth: 1.6)
                 }
             }
             .frame(width: rx * 2 + 16, height: totalH)
 
             if let em = landmarkEmoji {
                 Text(em)
-                    .font(.system(size: 20))
+                    .font(.system(size: 19))
                     .padding(3)
                     .background(Circle().fill(.white.opacity(0.95)))
                     .overlay(Circle().stroke(ownerColor, lineWidth: 2))
                     .shadow(color: .black.opacity(0.22), radius: 2, y: 2)
                     .offset(y: -8)
             }
+        }
+    }
+}
+
+// MARK: - Giant 2-Tile Commercial Mega-Complex (Modeled on image.png's Glass Dome Mall & Luxury Hotel!)
+
+public struct RichmanBigComplex3DView: View {
+    let landmark: CommercialLandmark
+    let level: Int
+    let spansGridX: Bool
+    let ownerColor: Color
+    let language: AppLanguage
+
+    public var body: some View {
+        let lv = max(1, min(5, level))
+        let h: CGFloat = CGFloat(28 + lv * 7)
+        let primaryTrim: Color = {
+            switch landmark {
+            case .shoppingMall:  return Color(hex: "#F59E0B") // Iconic image.png Gold & Blue Glass Mall!
+            case .resortHotel:   return Color(hex: "#E11D48") // Crimson & Gold Luxury Resort Hotel!
+            case .researchLab:   return Color(hex: "#06B6D4") // Futuristic Cyan Twin-Dome Lab!
+            case .energyStation: return Color(hex: "#22C55E") // Bright Solar Canopy Energy Plaza!
+            }
+        }()
+
+        return ZStack(alignment: .top) {
+            Canvas { ctx, size in
+                let cx = size.width / 2
+                let cy = size.height - 54 // exact base center of 2x1 elongated footprint
+                let dx: CGFloat = 74
+                let dy: CGFloat = 37
+                let longSpan: CGFloat = 0.72
+                let shortSpan: CGFloat = 0.34
+
+                let bT: CGPoint
+                let bR: CGPoint
+                let bB: CGPoint
+                let bL: CGPoint
+                if spansGridX {
+                    bT = CGPoint(x: cx + (-longSpan + shortSpan) * dx, y: cy + (-longSpan - shortSpan) * dy)
+                    bR = CGPoint(x: cx + ( longSpan + shortSpan) * dx, y: cy + ( longSpan - shortSpan) * dy)
+                    bB = CGPoint(x: cx + ( longSpan - shortSpan) * dx, y: cy + ( longSpan + shortSpan) * dy)
+                    bL = CGPoint(x: cx + (-longSpan - shortSpan) * dx, y: cy + (-longSpan + shortSpan) * dy)
+                } else {
+                    bT = CGPoint(x: cx + (-shortSpan + longSpan) * dx, y: cy + (-shortSpan - longSpan) * dy)
+                    bR = CGPoint(x: cx + ( shortSpan + longSpan) * dx, y: cy + ( shortSpan - longSpan) * dy)
+                    bB = CGPoint(x: cx + ( shortSpan - longSpan) * dx, y: cy + ( shortSpan + longSpan) * dy)
+                    bL = CGPoint(x: cx + (-shortSpan - longSpan) * dx, y: cy + (-shortSpan + longSpan) * dy)
+                }
+
+                let tT = CGPoint(x: bT.x, y: bT.y - h)
+                let tR = CGPoint(x: bR.x, y: bR.y - h)
+                let tB = CGPoint(x: bB.x, y: bB.y - h)
+                let tL = CGPoint(x: bL.x, y: bL.y - h)
+
+                // Ground shadow
+                var sh = Path()
+                sh.move(to: CGPoint(x: bL.x - 5, y: bL.y + 4))
+                sh.addLine(to: CGPoint(x: bB.x, y: bB.y + 6))
+                sh.addLine(to: CGPoint(x: bR.x + 5, y: bR.y + 4))
+                sh.addLine(to: CGPoint(x: bT.x, y: bT.y + 2))
+                sh.closeSubpath()
+                ctx.fill(sh, with: .color(.black.opacity(0.24)))
+
+                // Main wide 2-tile left & right glass-and-gold facades
+                var lw = Path()
+                lw.move(to: bL); lw.addLine(to: bB); lw.addLine(to: tB); lw.addLine(to: tL); lw.closeSubpath()
+                ctx.fill(lw, with: .color(Color(hex: "#FFF9E6")))
+                ctx.stroke(lw, with: .color(CartoonPalette.ink), lineWidth: 2)
+
+                var rw = Path()
+                rw.move(to: bB); rw.addLine(to: bR); rw.addLine(to: tR); rw.addLine(to: tB); rw.closeSubpath()
+                ctx.fill(rw, with: .color(Color(hex: "#E2ECF7")))
+                ctx.stroke(rw, with: .color(CartoonPalette.ink), lineWidth: 2)
+
+                func lerp(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint {
+                    CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+                }
+
+                // Wide panoramic blue-glass bands across both elongated facades
+                for band in [0.30, 0.68] as [CGFloat] {
+                    let yOff = h * band
+                    let l0 = lerp(bL, bB, 0.08), l1 = lerp(bL, bB, 0.92)
+                    var glL = Path()
+                    glL.move(to: CGPoint(x: l0.x, y: l0.y - yOff))
+                    glL.addLine(to: CGPoint(x: l1.x, y: l1.y - yOff))
+                    glL.addLine(to: CGPoint(x: l1.x, y: l1.y - yOff - 10))
+                    glL.addLine(to: CGPoint(x: l0.x, y: l0.y - yOff - 10))
+                    glL.closeSubpath()
+                    ctx.fill(glL, with: .color(Color(hex: "#38BDF8")))
+                    ctx.stroke(glL, with: .color(primaryTrim), lineWidth: 1.5)
+
+                    let r0 = lerp(bB, bR, 0.08), r1 = lerp(bB, bR, 0.92)
+                    var glR = Path()
+                    glR.move(to: CGPoint(x: r0.x, y: r0.y - yOff))
+                    glR.addLine(to: CGPoint(x: r1.x, y: r1.y - yOff))
+                    glR.addLine(to: CGPoint(x: r1.x, y: r1.y - yOff - 10))
+                    glR.addLine(to: CGPoint(x: r0.x, y: r0.y - yOff - 10))
+                    glR.closeSubpath()
+                    ctx.fill(glR, with: .color(Color(hex: "#0EA5E9")))
+                    ctx.stroke(glR, with: .color(primaryTrim), lineWidth: 1.5)
+                }
+
+                // Golden-rimmed skylight roof deck
+                var roof = Path()
+                roof.move(to: tT); roof.addLine(to: tR); roof.addLine(to: tB); roof.addLine(to: tL); roof.closeSubpath()
+                ctx.fill(roof, with: .color(primaryTrim))
+                ctx.stroke(roof, with: .color(CartoonPalette.ink), lineWidth: 2)
+
+                // Iconic image.png Curved Crystal Blue Glass Dome crowning the 2-tile plaza!
+                let domeRect = CGRect(x: cx - 30, y: cy - h - 18, width: 60, height: 32)
+                ctx.fill(
+                    Path(ellipseIn: domeRect),
+                    with: .linearGradient(
+                        Gradient(colors: [Color(hex: "#BAE6FD"), Color(hex: "#0284C7")]),
+                        startPoint: CGPoint(x: cx, y: domeRect.minY),
+                        endPoint: CGPoint(x: cx, y: domeRect.maxY)
+                    )
+                )
+                ctx.stroke(Path(ellipseIn: domeRect), with: .color(.white), lineWidth: 1.8)
+            }
+            .frame(width: 220, height: h + 110)
+
+            VStack(spacing: 1) {
+                Text(landmark.emoji)
+                    .font(.system(size: 21))
+                    .padding(4)
+                    .background(Circle().fill(.white.opacity(0.96)))
+                    .overlay(Circle().stroke(primaryTrim, lineWidth: 2.5))
+                    .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
+
+                Text("Lv.\(lv) \(landmark.title.text(language))")
+                    .font(.system(size: 9, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Capsule().fill(ownerColor))
+                    .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.4))
+            }
+            .offset(y: 4)
         }
     }
 }

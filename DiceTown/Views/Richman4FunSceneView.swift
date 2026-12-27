@@ -153,40 +153,82 @@ public struct Richman4FunSceneView: View {
 
     // MARK: - 2.5D Isometric Map Viewport
 
+    private var activeTargetTileId: Int? {
+        switch engine.phase {
+        case .landingBuyOrAuction(let tid), .landingOwnUpgrade(let tid), .landmarkChoice(let tid):
+            return tid
+        default:
+            return nil
+        }
+    }
+
     private func mapViewport(viewportSize: CGSize) -> some View {
         let mapW = RichmanMapLayout.canvasWidth
         let mapH = RichmanMapLayout.canvasHeight
         let offsetX = (mapW / 2 - cameraFocus.x) * cameraScale
         let offsetY = (mapH / 2 - cameraFocus.y) * cameraScale
+        let targetTid = activeTargetTileId
 
         return ZStack {
             // Seamless outer ocean color behind edges
-            Color(hex: "#52C1E8")
+            Color(hex: "#46B7E5")
 
             ZStack {
                 RichmanIslandBackdropView()
                     .zIndex(-100)
 
-                // 40 2:1 Isometric Square Land Plots & Growing 3D Buildings (depth-sorted back-to-front!)
+                // A. 1-Tile Square Land Plots (skip tiles belonging to the 4 fused 2-Tile Big Commercial Lots!)
                 ForEach(RichmanMapLayout.nodes) { node in
-                    let tile = BoardDefinition.tile(node.id)
-                    let prop = engine.ownership[node.id]
-                    let ownerPersona = prop.flatMap { engine.players.indices.contains($0.ownerId) ? engine.players[$0.ownerId].persona : nil }
-                    RichmanIsometricPlotView(
-                        tile: tile,
-                        ownership: prop,
-                        ownerPersona: ownerPersona,
-                        language: engine.language
-                    )
-                    .position(node.plot)
-                    .zIndex(node.plotDepth * 10 + 3)
-                    .onTapGesture {
-                        engine.playEffect(.popTap)
-                        engine.selectedTileId = node.id
+                    if BoardDefinition.bigLot(for: node.id) == nil {
+                        let tile = BoardDefinition.tile(node.id)
+                        let prop = engine.ownership[node.id]
+                        let ownerPersona = prop.flatMap { engine.players.indices.contains($0.ownerId) ? engine.players[$0.ownerId].persona : nil }
+                        RichmanIsometricPlotView(
+                            tile: tile,
+                            ownership: prop,
+                            ownerPersona: ownerPersona,
+                            isTargetHighlight: targetTid == node.id,
+                            isJustBought: engine.lastPurchasedTileId == node.id && prop != nil,
+                            language: engine.language
+                        )
+                        .position(node.plot)
+                        .zIndex(node.plotDepth * 10 + 3)
+                        .onTapGesture {
+                            engine.playEffect(.popTap)
+                            engine.selectedTileId = node.id
+                        }
                     }
                 }
 
-                // 40 2:1 Isometric Square Stone Road Slabs (+ Spirits, Roadblocks & Time Bombs)
+                // B. 4 Fused 2-Tile BIG COMMERCIAL LOTS (占两个格子的大型商业用地!)
+                ForEach(BoardDefinition.bigCommercialLots) { lot in
+                    let n1 = RichmanMapLayout.node(lot.primaryTileId)
+                    let n2 = RichmanMapLayout.node(lot.secondaryTileId)
+                    let midPt = CGPoint(x: (n1.plot.x + n2.plot.x) * 0.5, y: (n1.plot.y + n2.plot.y) * 0.5)
+                    let prop = engine.ownership[lot.primaryTileId] ?? engine.ownership[lot.secondaryTileId]
+                    let ownerPersona = prop.flatMap { engine.players.indices.contains($0.ownerId) ? engine.players[$0.ownerId].persona : nil }
+                    let isTarget = targetTid == lot.primaryTileId || targetTid == lot.secondaryTileId
+                    let isBought = (engine.lastPurchasedTileId == lot.primaryTileId || engine.lastPurchasedTileId == lot.secondaryTileId) && prop != nil
+
+                    RichmanBigCommercialPlotView(
+                        lot: lot,
+                        primaryNode: n1,
+                        secondaryNode: n2,
+                        ownership: prop,
+                        ownerPersona: ownerPersona,
+                        isTargetHighlight: isTarget,
+                        isJustBought: isBought,
+                        language: engine.language
+                    )
+                    .position(midPt)
+                    .zIndex(max(n1.plotDepth, n2.plotDepth) * 10 + 3.5)
+                    .onTapGesture {
+                        engine.playEffect(.popTap)
+                        engine.selectedTileId = lot.primaryTileId
+                    }
+                }
+
+                // C. 40 Smooth Gray Richman Square Road Slabs (+ Glossy Event Discs, Spirits, Roadblocks & Bombs)
                 ForEach(RichmanMapLayout.nodes) { node in
                     let tile = BoardDefinition.tile(node.id)
                     let prop = engine.ownership[node.id]
@@ -210,7 +252,7 @@ public struct Richman4FunSceneView: View {
                     }
                 }
 
-                // Standing 3D Chibi Characters on the Square Road Slabs
+                // D. Full-Body Standing Richman 4 Fun Chibi Characters on the Gray Road!
                 standingPawnsLayer
             }
             .frame(width: mapW, height: mapH)
@@ -249,43 +291,56 @@ public struct Richman4FunSceneView: View {
             let roadPt = node.road
             let peers = grouped[player.position] ?? [player]
             let idx = peers.firstIndex(where: { $0.id == player.id }) ?? 0
-            let spread: CGFloat = peers.count > 1 ? 24 : 0
+            let spread: CGFloat = peers.count > 1 ? 26 : 0
             let dx: CGFloat = peers.count > 1 ? (idx % 2 == 0 ? -spread : spread) : 0
-            let dy: CGFloat = peers.count > 2 ? (idx < 2 ? -spread * 0.5 : spread * 0.5) : 0
+            let dy: CGFloat = peers.count > 2 ? (idx < 2 ? -spread * 0.45 : spread * 0.45) : 0
             let isTurn = player.id == engine.currentPlayerIndex
+            let spriteSize: CGFloat = isTurn ? 96 : 82
 
             ZStack(alignment: .bottom) {
-                // Ground shadow on the square road tile
+                // Soft elliptical shadow + golden active-turn floor ring under shoes
+                if isTurn {
+                    Ellipse()
+                        .stroke(CartoonPalette.sunny, lineWidth: 3.5)
+                        .background(Ellipse().fill(Color(hex: player.persona.accentHex).opacity(0.28)))
+                        .frame(width: 58, height: 26)
+                        .offset(y: 6)
+                }
                 Ellipse()
                     .fill(.black.opacity(0.32))
-                    .frame(width: 46, height: 16)
+                    .frame(width: 44, height: 15)
                     .offset(y: 4)
 
-                VStack(spacing: 0) {
+                VStack(spacing: -4) {
                     if isTurn {
                         Text("▼")
                             .font(.system(size: 14, weight: .black))
                             .foregroundStyle(CartoonPalette.sunny)
                             .shadow(color: CartoonPalette.ink, radius: 1.5)
                     }
-                    ZStack {
-                        CartoonAvatarView(persona: player.persona, size: isTurn ? 60 : 50, ringColor: Color(hex: player.persona.accentHex))
+                    ZStack(alignment: .topTrailing) {
+                        Image(player.persona.pawnAsset)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: spriteSize, height: spriteSize)
+                            .shadow(color: .black.opacity(0.26), radius: 2, y: 3)
+
                         if let spirit = player.attachedSpirit {
                             Text(spirit.kind.emoji)
                                 .font(.system(size: 20))
-                                .padding(2)
+                                .padding(3)
                                 .background(Circle().fill(.white))
                                 .overlay(Circle().stroke(Color(hex: spirit.kind.accentHex), lineWidth: 2))
-                                .offset(x: 26, y: -24)
+                                .offset(x: 6, y: 4)
                         } else if player.hasRentShield {
-                            Text("🛡️").font(.system(size: 18)).offset(x: 24, y: -22)
+                            Text("🛡️").font(.system(size: 18)).offset(x: 6, y: 6)
                         }
                     }
                 }
-                .offset(y: -16)
+                .offset(y: -4)
             }
-            .position(x: roadPt.x + dx, y: roadPt.y + dy)
-            .zIndex(node.roadDepth * 10 + (isTurn ? 8 : 6))
+            .position(x: roadPt.x + dx, y: roadPt.y + dy - spriteSize * 0.34)
+            .zIndex(node.roadDepth * 10 + (isTurn ? 9 : 7))
             .animation(.spring(response: 0.24, dampingFraction: 0.72), value: player.position)
             .allowsHitTesting(false)
         }
@@ -598,13 +653,13 @@ public struct Richman4FunSceneView: View {
             HStack(alignment: .bottom, spacing: 12) {
                 // Quick Upgrade button right on the street when standing on your own upgradable tile!
                 if !cur.isAI && engine.phase == .postRoll && engine.canBuildHouse(on: cur.position, by: cur.id) {
-                    let tile = BoardDefinition.tile(cur.position)
+                    let bCost = engine.effectiveBuildCost(for: cur.position)
                     Button {
                         engine.selectedTileId = cur.position
                     } label: {
                         VStack(spacing: 2) {
                             Text("🏠").font(.title2)
-                            Text(lang == .zh ? "升级 $\(tile.houseCost)" : "Upgrade $\(tile.houseCost)")
+                            Text(lang == .zh ? "升级 $\(bCost)" : "Upgrade $\(bCost)")
                                 .font(.system(size: 11, weight: .black, design: .rounded))
                         }
                         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -706,11 +761,11 @@ public struct Richman4FunSceneView: View {
         .disabled(!canRoll && !canEnd)
     }
 
-    // MARK: - Classic Richman 4 Fun Speech-Bubble Dialogs (Buy / Auction / Event / Debt / Trade)
+    // MARK: - Classic Richman 4 Fun Speech-Bubble Dialogs (Buy / Upgrade / Big Commercial Choice / Auction / Event)
 
     private var hasCenterDialog: Bool {
         switch engine.phase {
-        case .landingBuyOrAuction, .auction, .eventCardReveal, .debtResolution, .incomingHumanTrade:
+        case .landingBuyOrAuction, .landingOwnUpgrade, .landmarkChoice, .auction, .eventCardReveal, .debtResolution, .incomingHumanTrade:
             return true
         default:
             return false
@@ -725,23 +780,89 @@ public struct Richman4FunSceneView: View {
         switch engine.phase {
         case .landingBuyOrAuction(let tileId):
             let tile = BoardDefinition.tile(tileId)
+            let bigLot = BoardDefinition.bigLot(for: tileId)
             let cost = engine.effectivePurchasePrice(for: tileId, buyerId: cur.id)
-            richmanBubbleShell(persona: cur.persona, title: "\(tile.emoji) \(tile.name.text(lang))") {
+            let titleText = engine.tileDisplayTitle(for: tileId)
+            richmanBubbleShell(persona: cur.persona, title: "\(bigLot != nil ? "🏗️" : tile.emoji) \(titleText)") {
+                if bigLot != nil {
+                    Text(lang == .zh ? "⭐ 占 2 个格子的黄金大型商业用地！可建购物中心/大酒店/研究所/能源站" : "⭐ 2-Tile Big Commercial Lot! Build Mega Mall, Resort Hotel, Lab, or Energy Plaza!")
+                        .font(.system(size: 11.5, weight: .black, design: .rounded))
+                        .foregroundStyle(Color(hex: "#D97706"))
+                }
                 Text(lang == .zh
-                     ? "这块风景超棒的空地售价 $\(cost)\(cur.hasBuyoutBuff ? "（5折特权！）" : "")，要买下来盖楼吗？"
-                     : "This sunny lot costs $\(cost)\(cur.hasBuyoutBuff ? " (50% OFF!)" : "") — buy it or send to auction?")
+                     ? "这块灰色空地售价 $\(cost)\(cur.hasBuyoutBuff ? "（5折特权！）" : "")（你现有现金 $\(cur.cash)），要立刻买下吗？"
+                     : "This gray lot costs $\(cost)\(cur.hasBuyoutBuff ? " (50% OFF!)" : "") (your cash: $\(cur.cash)) — buy it now?")
                     .font(.system(.subheadline, design: .rounded).weight(.bold))
                     .foregroundStyle(CartoonPalette.inkSoft)
                 if !cur.isAI {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Button(lang == .zh ? "✅ 买下 ($\(cost))" : "✅ Buy ($\(cost))") { engine.buyCurrentProperty() }
                             .buttonStyle(CartoonButtonStyle(fill: cur.cash >= cost ? CartoonPalette.mint : .gray))
                             .disabled(cur.cash < cost)
-                        Button(lang == .zh ? "🔨 公开拍卖" : "🔨 Auction") { engine.startAuctionForCurrentProperty() }
+                        Button(lang == .zh ? "先不买" : "Skip") { engine.skipBuyingCurrentProperty() }
+                            .buttonStyle(CartoonButtonStyle(fill: Color(hex: "#E2E8F0"), textColor: CartoonPalette.ink))
+                        Button(lang == .zh ? "🔨 拍卖" : "🔨 Bid") { engine.startAuctionForCurrentProperty() }
                             .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sunny, textColor: CartoonPalette.ink))
                     }
                 } else {
-                    Text(lang == .zh ? "\(cur.name) 正在考虑中…" : "\(cur.name) is thinking…").font(.caption.weight(.black)).foregroundStyle(CartoonPalette.coral)
+                    Text(lang == .zh ? "\(cur.name) 正在考虑买地…" : "\(cur.name) is thinking…").font(.caption.weight(.black)).foregroundStyle(CartoonPalette.coral)
+                }
+            }
+
+        case .landingOwnUpgrade(let tileId), .landmarkChoice(let tileId):
+            let prop = engine.ownership[tileId]
+            let currentLv = prop?.houses ?? 0
+            let nextLv = min(5, currentLv + 1)
+            let cost = engine.effectiveBuildCost(for: tileId)
+            let bigLot = BoardDefinition.bigLot(for: tileId)
+            let needsLandmarkPick = (bigLot != nil && prop?.landmark == nil) || (bigLot == nil && nextLv >= 5)
+            let titleText = engine.tileDisplayTitle(for: tileId)
+
+            richmanBubbleShell(persona: cur.persona, title: "🏗️ \(lang == .zh ? "升级建筑" : "Upgrade"): \(titleText)") {
+                if needsLandmarkPick {
+                    Text(lang == .zh
+                         ? "花 $\(cost) 选择你要在这块地兴建的商业建筑（Lv.\(nextLv)）："
+                         : "Spend $\(cost) to pick a Commercial Complex (Lv.\(nextLv)):")
+                        .font(.system(.subheadline, design: .rounded).weight(.bold))
+                        .foregroundStyle(CartoonPalette.inkSoft)
+                    if !cur.isAI {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                            ForEach(CommercialLandmark.allCases, id: \.self) { lm in
+                                Button {
+                                    engine.upgradeCurrentProperty(preferredLandmark: lm)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(lm.emoji)
+                                        Text(lm.title.text(lang))
+                                            .font(.system(size: 11.5, weight: .black, design: .rounded))
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(CartoonButtonStyle(fill: CartoonPalette.sky, cornerRadius: 12))
+                                .disabled(cur.cash < cost)
+                            }
+                        }
+                        Button(lang == .zh ? "暂不建造" : "Not Now") { engine.skipOwnUpgrade() }
+                            .buttonStyle(CartoonButtonStyle(fill: Color(hex: "#E2E8F0"), textColor: CartoonPalette.ink, cornerRadius: 12))
+                    }
+                } else {
+                    Text(lang == .zh
+                         ? "要花 $\(cost) 把【\(titleText)】升级到 Lv.\(nextLv) 吗？（现有现金 $\(cur.cash)）"
+                         : "Upgrade \(titleText) to Lv.\(nextLv) for $\(cost)? (Cash: $\(cur.cash))")
+                        .font(.system(.subheadline, design: .rounded).weight(.bold))
+                        .foregroundStyle(CartoonPalette.inkSoft)
+                    if !cur.isAI {
+                        HStack(spacing: 10) {
+                            Button(lang == .zh ? "🏠 立即升级 ($\(cost))" : "🏠 Upgrade ($\(cost))") {
+                                engine.upgradeCurrentProperty(preferredLandmark: prop?.landmark)
+                            }
+                            .buttonStyle(CartoonButtonStyle(fill: cur.cash >= cost ? CartoonPalette.mint : .gray))
+                            .disabled(cur.cash < cost)
+                            Button(lang == .zh ? "暂不升级" : "Later") { engine.skipOwnUpgrade() }
+                                .buttonStyle(CartoonButtonStyle(fill: Color(hex: "#E2E8F0"), textColor: CartoonPalette.ink))
+                        }
+                    }
                 }
             }
 
