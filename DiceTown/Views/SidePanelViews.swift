@@ -209,6 +209,7 @@ public struct SidePanelView: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    if player.vehicle != .foot { Text(player.vehicle.emoji).font(.caption2) }
                     if player.hotelStayTurns > 0 { Text("🏨\(player.hotelStayTurns)").font(.system(size: 9, weight: .bold)) }
                     if player.clinicTurns > 0 { Text("🏥\(player.clinicTurns)").font(.system(size: 9, weight: .bold)) }
                     if player.isInJail { Text("🫧").font(.caption2) }
@@ -465,8 +466,8 @@ public struct TileDeedSheet: View {
                                 }
                             }
                             Divider()
-                            let nextCost = engine.effectiveBuildCost(for: tileId)
-                            deedRow(lang == .zh ? "下级升级费（逐级递增）" : "Next Upgrade Cost (Escalating)", "$\(nextCost)")
+                            let nextCost = engine.effectiveBuildCost(for: tileId, builderId: isOwnerActive ? curId : nil)
+                            deedRow(lang == .zh ? "下级升级费（逐级递增）" : "Next Upgrade Cost (Escalating)", nextCost == 0 ? (lang == .zh ? "🧧 $0（财神免单）" : "🧧 $0 (Wealth God)") : "$\(nextCost)")
                             deedRow(lang == .zh ? "抵押借款 / 赎回费" : "Mortgage / Unmortgage", "$\(tile.mortgageValue) / $\(tile.unmortgageCost)")
                         }
                         .padding(14).cartoonCard(fill: Color(hex: "#FFFDF6"), cornerRadius: 16, strokeWidth: 2, shadowOffset: 3)
@@ -515,7 +516,7 @@ public struct TileDeedSheet: View {
                     }
 
                     if isOwnerActive {
-                        let upCost = engine.effectiveBuildCost(for: tileId)
+                        let upCost = engine.effectiveBuildCost(for: tileId, builderId: curId)
                         let sellRefund = engine.effectiveBuildCost(for: tileId, fromLevel: max(0, (prop?.houses ?? 1) - 1)) / 2
                         VStack(spacing: 10) {
                             if engine.config.isRichmanFunHD && !engine.canBuildHouse(on: tileId, by: curId) && (prop?.houses ?? 0) < 5 && tile.kind == .property {
@@ -699,10 +700,11 @@ public struct StrategyCardUseSheet: View {
     private func cardSpecificControls(pid: Int, rivals: [PlayerState], allActive: [PlayerState], lang: AppLanguage) -> some View {
         switch card.kind {
         case .remoteDice:
+            let maxStep = engine.maxRemoteDiceSteps(for: pid)
             VStack(alignment: .leading, spacing: 8) {
-                Text(lang == .zh ? "选择精准前进格数（1–12）：" : "Pick exact roll total (1–12):").font(.subheadline.weight(.black)).foregroundStyle(CartoonPalette.ink)
+                Text(lang == .zh ? "选择精准前进格数（1–\(maxStep)）：" : "Pick exact roll total (1–\(maxStep)):").font(.subheadline.weight(.black)).foregroundStyle(CartoonPalette.ink)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
-                    ForEach(1...12, id: \.self) { step in
+                    ForEach(1...maxStep, id: \.self) { step in
                         let targetTile = BoardDefinition.tile((engine.players[pid].position + step) % BoardDefinition.tileCount)
                         Button { selectedRemoteSteps = step } label: {
                             VStack(spacing: 2) {

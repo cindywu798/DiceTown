@@ -31,6 +31,7 @@ public final class GameEngine: ObservableObject {
     @Published public var lastMarketHeadline: String = ""
 
     @Published public var dice: (Int, Int) = (3, 4)
+    @Published public var diceValues: [Int] = [3]
     @Published public var isDiceRolling: Bool = false
     @Published public var consecutiveDoubles: Int = 0
     @Published public var canRollAgain: Bool = false
@@ -43,6 +44,7 @@ public final class GameEngine: ObservableObject {
 
     @Published public var feed: [DiplomacyMessage] = []
     @Published public var activeToast: FloatingToast? = nil
+    @Published public var activeSpiritNotice: SpiritPossessionNotice? = nil
     @Published public var selectedTileId: Int? = nil
     @Published public var lastPurchasedTileId: Int? = nil
 
@@ -54,6 +56,7 @@ public final class GameEngine: ObservableObject {
     private var chanceQueue: [EventCard] = []
     private var treasureQueue: [EventCard] = []
     private var toastTask: Task<Void, Never>? = nil
+    private var spiritNoticeTask: Task<Void, Never>? = nil
     private var animationTask: Task<Void, Never>? = nil
 
     public var maxHandSize: Int {
@@ -300,6 +303,8 @@ public final class GameEngine: ObservableObject {
     public func startMatch(seats: [SeatSetup], config: GameConfig? = nil) {
         animationTask?.cancel()
         toastTask?.cancel()
+        spiritNoticeTask?.cancel()
+        activeSpiritNotice = nil
         VoiceManager.shared.stop()
 
         if let cfg = config {
@@ -329,12 +334,23 @@ public final class GameEngine: ObservableObject {
             if self.config.isRichmanFunHD {
                 p.bankDeposit = self.config.startingBankDeposit
                 p.pointTickets = self.config.startingPointTickets
-            }
-            if self.config.strategyCardsEnabled {
+                p.vehicle = .foot
+                p.selectedDiceCount = 1
+                p.strategyCards = [
+                    StrategyCardInstance(kind: .roadblock),
+                    StrategyCardInstance(kind: .motorcycleCard),
+                    StrategyCardInstance(kind: randomStarterCard(index: idx + 2))
+                ]
+            } else if self.config.strategyCardsEnabled {
+                p.vehicle = .motorcycle
+                p.selectedDiceCount = 2
                 p.strategyCards = [
                     StrategyCardInstance(kind: randomStarterCard(index: idx * 2)),
                     StrategyCardInstance(kind: randomStarterCard(index: idx * 2 + 1))
                 ]
+            } else {
+                p.vehicle = .motorcycle
+                p.selectedDiceCount = 2
             }
             return p
         }
@@ -348,7 +364,7 @@ public final class GameEngine: ObservableObject {
         self.stocks = BoardDefinition.initialStocks()
         self.lastMarketHeadline = language == .zh ? "📈 小镇交易所鸣锣开市！" : "📈 DiceTown Stock Exchange is OPEN!"
         self.freeParkingPot = self.config.freeParkingJackpot ? 100 : 0
-        self.dice = (3, 4)
+        self.syncDiceDisplay(self.config.isRichmanFunHD ? [3] : [3, 4])
         self.isDiceRolling = false
         self.consecutiveDoubles = 0
         self.canRollAgain = false
@@ -370,8 +386,8 @@ public final class GameEngine: ObservableObject {
 
         let modeDesc: LocalizedText
         if self.config.isRichmanFunHD {
-            modeDesc = LocalizedText("✨ 欢乐大富翁 4 Fun 模式开局！神明游走、小镇股市、卡片屋与游乐场全开！",
-                                     "✨ Richman Fun HD match started! Spirits, Stock Market, Card Shop & Arcade are LIVE!")
+            modeDesc = LocalizedText("✨ 欢乐大富翁 4 Fun 模式开局！步行 1 骰 · 摩托 2 骰 · 汽车 3 骰，神明附身与地图直点道具全开！",
+                                     "✨ Richman Fun HD started! Foot 1🎲 · Moto 2🎲 · Car 3🎲, Roaming Gods & Direct Tap Cards!")
         } else if self.config.strategyCardsEnabled {
             modeDesc = LocalizedText("经典地产 + 策略道具卡模式开局！祝各位小镇大亨好运！",
                                      "Classic Monopoly + Strategy Cards match started! Good luck, tycoons!")
@@ -391,11 +407,121 @@ public final class GameEngine: ObservableObject {
     public func returnToLobby() {
         animationTask?.cancel()
         toastTask?.cancel()
+        spiritNoticeTask?.cancel()
+        activeSpiritNotice = nil
         VoiceManager.shared.stop()
         phase = .lobby
         auction = nil
         selectedTileId = nil
         isDiceRolling = false
+    }
+
+    // MARK: - Vehicle & Dynamic Dice Count Helpers (Foot 1🎲 / Motorcycle 2🎲 / Car 3🎲)
+
+    public func effectiveDiceCount(for playerId: Int) -> Int {
+        guard config.isRichmanFunHD else { return 2 }
+        guard players.indices.contains(playerId) else { return 1 }
+        if players[playerId].turtleTurns > 0 { return 1 }
+        return max(1, min(players[playerId].vehicle.maxDice, players[playerId].selectedDiceCount))
+    }
+
+    public func maxRemoteDiceSteps(for playerId: Int) -> Int {
+        guard config.isRichmanFunHD, players.indices.contains(playerId) else { return 12 }
+        return max(12, players[playerId].vehicle.maxDice * 6)
+    }
+
+    public func setSelectedDiceCount(_ count: Int, for playerId: Int) {
+        guard config.isRichmanFunHD, players.indices.contains(playerId) else { return }
+        let clamped = max(1, min(players[playerId].vehicle.maxDice, count))
+        players[playerId].selectedDiceCount = clamped
+        playEffect(.popTap)
+        if playerId == currentPlayerIndex && !isDiceRolling {
+            refreshIdleDicePreview(for: playerId)
+        }
+    }
+
+    public func equipVehicle(_ vehicle: VehicleKind, for playerId: Int) {
+        guard players.indices.contains(playerId) else { return }
+        players[playerId].vehicle = vehicle
+        players[playerId].selectedDiceCount = vehicle.maxDice
+        if playerId == currentPlayerIndex && !isDiceRolling {
+            refreshIdleDicePreview(for: playerId)
+        }
+        playEffect(.buyStamp)
+        let msg = language == .zh
+            ? "\(vehicle.emoji) \(players[playerId].name) 装备了【\(vehicle.title.zh)】！每次掷骰可选 1–\(vehicle.maxDice) 颗骰子！"
+            : "\(vehicle.emoji) \(players[playerId].name) equipped \(vehicle.title.en)! Roll 1–\(vehicle.maxDice) dice!"
+        appendSystemLog(msg)
+        showToast(language == .zh ? "\(vehicle.emoji) \(vehicle.title.zh) (\(vehicle.maxDice)骰)!" : "\(vehicle.emoji) \(vehicle.title.en) (\(vehicle.maxDice)🎲)!", emoji: vehicle.emoji, accentHex: vehicle.accentHex, tileId: players[playerId].position)
+        speakVoice(
+            vehicle == .car
+                ? (language == .zh ? "嘀嘀！开上小汽车，三颗骰子全速冲刺！" : "Beep beep! Sports car unlocked — three dice full speed!")
+                : (language == .zh ? "骑上小摩托，两颗骰子出发咯！" : "Vroom! Motorcycle ready — two dice rolling!"),
+            persona: players[playerId].persona
+        )
+    }
+
+    private func syncDiceDisplay(_ values: [Int]) {
+        let clean = values.isEmpty ? [1] : values.map { max(1, min(6, $0)) }
+        self.diceValues = clean
+        self.dice = (clean[0], clean.count > 1 ? clean[1] : clean[0])
+    }
+
+    private func refreshIdleDicePreview(for playerId: Int) {
+        let count = effectiveDiceCount(for: playerId)
+        if diceValues.count != count {
+            var next = Array(diceValues.prefix(count))
+            while next.count < count {
+                next.append([3, 4, 5][next.count % 3])
+            }
+            syncDiceDisplay(next)
+        }
+    }
+
+    /// Authoritative valid target tile IDs for direct on-map UI card tapping.
+    public func validMapTargetTiles(for cardKind: StrategyCardKind, playerId: Int) -> Set<Int> {
+        guard players.indices.contains(playerId) else { return [] }
+        let pos = players[playerId].position
+        let n = BoardDefinition.tileCount
+
+        switch cardKind {
+        case .roadblock:
+            var set = Set<Int>()
+            for offset in 1...10 {
+                let fwd = (pos + offset) % n
+                let bwd = (pos - offset + n) % n
+                if !roadblocks.contains(fwd) { set.insert(fwd) }
+                if !roadblocks.contains(bwd) { set.insert(bwd) }
+            }
+            set.remove(pos)
+            return set
+
+        case .timeBomb:
+            var set = Set<Int>()
+            for offset in 1...10 {
+                let fwd = (pos + offset) % n
+                let bwd = (pos - offset + n) % n
+                if !timeBombs.contains(fwd) { set.insert(fwd) }
+                if !timeBombs.contains(bwd) { set.insert(bwd) }
+            }
+            set.remove(pos)
+            return set
+
+        case .remoteDice:
+            let maxStep = maxRemoteDiceSteps(for: playerId)
+            return Set((1...maxStep).map { (pos + $0) % n })
+
+        case .monsterCard:
+            return Set(ownership.compactMap { ($0.value.ownerId != playerId && $0.value.houses > 0) ? $0.key : nil })
+
+        case .upgradeCard:
+            return Set(ownedTileIds(for: playerId).filter {
+                BoardDefinition.tile($0).kind == .property && (ownership[$0]?.houses ?? 5) < 5 && ownership[$0]?.isMortgaged == false
+            })
+
+        default:
+            return []
+        }
     }
 
     private func randomStarterCard(index: Int) -> StrategyCardKind {
@@ -416,14 +542,18 @@ public final class GameEngine: ObservableObject {
         appendSystemLog(msg)
     }
 
-    // MARK: - Roaming Spirits (Richman 4 Fun HD)
+    // MARK: - Roaming Spirits (Richman 4 Fun HD God Possession System)
 
     private func spawnInitialBoardSpirits() {
         boardSpirits = [:]
-        let candidates = [4, 8, 13, 19, 24, 29, 34, 38].shuffled()
-        let kinds: [TownSpiritKind] = [.wealth, .blessing, .land, .misfortune, .broke].shuffled()
-        for i in 0..<min(4, candidates.count, kinds.count) {
-            boardSpirits[candidates[i]] = kinds[i]
+        // Place guaranteed Wealth God (大财神) & Misfortune God (大衰神) early + 3 more gods around the island!
+        let earlySlots = [3, 4, 6, 8, 9].shuffled()
+        let midLateSlots = [13, 18, 23, 28, 34, 37].shuffled()
+        boardSpirits[earlySlots[0]] = .wealth
+        boardSpirits[earlySlots[1]] = .misfortune
+        let restKinds: [TownSpiritKind] = [.blessing, .land, .broke].shuffled()
+        for i in 0..<min(restKinds.count, midLateSlots.count) {
+            boardSpirits[midLateSlots[i]] = restKinds[i]
         }
     }
 
@@ -441,30 +571,101 @@ public final class GameEngine: ObservableObject {
                 updated[next] = spirit
             }
         }
-        while updated.count < 3 {
+        // Keep 5 lively spirits roaming (ensuring both Wealth/good gods and Misfortune/bad gods stay active!)
+        var attempts = 0
+        while updated.count < 5 && attempts < 40 {
+            attempts += 1
             let tile = Int.random(in: 1..<BoardDefinition.tileCount)
             if !forbidden.contains(tile) && updated[tile] == nil {
-                updated[tile] = TownSpiritKind.allCases.randomElement() ?? .wealth
+                let hasWealth = updated.values.contains(.wealth)
+                let hasMisfortune = updated.values.contains(.misfortune)
+                let nextKind: TownSpiritKind
+                if !hasWealth { nextKind = .wealth }
+                else if !hasMisfortune { nextKind = .misfortune }
+                else { nextKind = TownSpiritKind.allCases.randomElement() ?? .wealth }
+                updated[tile] = nextKind
             }
         }
         boardSpirits = updated
     }
 
-    public func attachSpirit(_ kind: TownSpiritKind, to playerId: Int, duration: Int? = nil) {
+    public func showSpiritNotice(spirit: TownSpiritKind, playerName: String, headline: String, subline: String, turnsLeft: Int) {
+        spiritNoticeTask?.cancel()
+        activeSpiritNotice = SpiritPossessionNotice(
+            spirit: spirit,
+            playerName: playerName,
+            headline: headline,
+            subline: subline,
+            turnsLeft: turnsLeft
+        )
+        spiritNoticeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_200_000_000)
+            guard !Task.isCancelled else { return }
+            self?.activeSpiritNotice = nil
+        }
+    }
+
+    public func attachSpirit(_ kind: TownSpiritKind, to playerId: Int, duration: Int? = nil, transferredFrom: String? = nil) {
         guard players.indices.contains(playerId) else { return }
-        players[playerId].attachedSpirit = AttachedSpirit(kind: kind, remainingTurns: duration)
-        let msg = language == .zh
-            ? "\(kind.emoji) 【\(kind.title.zh)】附身到 \(players[playerId].name)（\(kind.detail.zh)）"
-            : "\(kind.emoji) \(kind.title.en) attached to \(players[playerId].name)!"
+        let oldSpirit = players[playerId].attachedSpirit
+        let dur = duration ?? kind.defaultDuration
+        players[playerId].attachedSpirit = AttachedSpirit(kind: kind, remainingTurns: dur)
+
+        let pName = players[playerId].name
+        let headline: String
+        if let fromName = transferredFrom {
+            headline = language == .zh
+                ? "祸水东引！\(fromName) 把【\(kind.title.zh)】传给了 \(pName)！"
+                : "Passed On! \(fromName) dumped \(kind.title.en) onto \(pName)!"
+        } else if let old = oldSpirit, !old.kind.isGood && kind.isGood {
+            headline = language == .zh
+                ? "【\(kind.title.zh)】驾到！一脚踢飞了 \(pName) 身上的【\(old.kind.title.zh)】！"
+                : "\(kind.title.en) arrived and kicked away \(pName)'s \(old.kind.title.en)!"
+        } else if let old = oldSpirit, old.kind.isGood && !kind.isGood {
+            headline = language == .zh
+                ? "糟了！【\(kind.title.zh)】挤走了 \(pName) 的【\(old.kind.title.zh)】！"
+                : "Oh no! \(kind.title.en) bumped away \(pName)'s \(old.kind.title.en)!"
+        } else {
+            headline = language == .zh
+                ? "【\(kind.title.zh)】附身 \(pName)（持续 \(dur) 天）！"
+                : "\(kind.title.en) possessed \(pName) (\(dur) turns)!"
+        }
+
+        let msg = "\(kind.emoji) \(headline) — \(kind.detail.text(language))"
         appendSystemLog(msg)
-        showToast("\(kind.emoji) \(kind.title.text(language))!", emoji: kind.emoji, accentHex: kind.accentHex, tileId: players[playerId].position)
+        showToast("\(kind.emoji) \(kind.title.text(language)) · \(dur)\(language == .zh ? "天" : "d")!", emoji: kind.emoji, accentHex: kind.accentHex, tileId: players[playerId].position)
+        showSpiritNotice(
+            spirit: kind,
+            playerName: pName,
+            headline: headline,
+            subline: kind.detail.text(language),
+            turnsLeft: dur
+        )
         playEffect(kind.isGood ? .shieldDing : .jailBoing)
         speakVoice(
             kind.isGood
-                ? (language == .zh ? "太棒啦，\(kind.title.zh)保佑我！" : "Yay! \(kind.title.en) is on my side!")
-                : (language == .zh ? "哇呀！快把\(kind.title.zh)送走！" : "Oh no! Shoo away \(kind.title.en)!"),
+                ? (language == .zh ? "太棒啦，\(kind.title.zh)附身保佑我！" : "Yay! \(kind.title.en) is blessing me!")
+                : (language == .zh ? "哇呀！\(kind.title.zh)附身啦，快送走或传给别人！" : "Oh no! \(kind.title.en) attached — banish or pass it on!"),
             persona: players[playerId].persona
         )
+    }
+
+    /// Authentic Richman 4 Fun mechanic: passing by another player while carrying Misfortune/Broke transfers the bad god to them!
+    @discardableResult
+    private func tryTransferBadSpiritOnPass(moverId: Int, at tileId: Int) -> Bool {
+        guard config.isRichmanFunHD,
+              players.indices.contains(moverId),
+              let sp = players[moverId].attachedSpirit,
+              !sp.kind.isGood else { return false }
+
+        guard let victim = activePlayers.first(where: {
+            $0.id != moverId && $0.position == tileId && !$0.isInJail && $0.clinicTurns == 0 && $0.hotelStayTurns == 0
+        }) else { return false }
+
+        let moverName = players[moverId].name
+        players[moverId].attachedSpirit = nil
+        attachSpirit(sp.kind, to: victim.id, duration: max(2, sp.remainingTurns), transferredFrom: moverName)
+        return true
     }
 
     // MARK: - Live Town Stock Market & Bank (Richman 4 Fun HD)
@@ -807,8 +1008,15 @@ public final class GameEngine: ObservableObject {
         }
 
         switch card.kind {
+        case .motorcycleCard:
+            equipVehicle(.motorcycle, for: playerId)
+
+        case .carCard:
+            equipVehicle(.car, for: playerId)
+
         case .remoteDice:
-            let steps = max(1, min(12, remoteTotal ?? 6))
+            let maxStep = maxRemoteDiceSteps(for: playerId)
+            let steps = max(1, min(maxStep, remoteTotal ?? 6))
             players[playerId].pendingRemoteRoll = steps
             let msg = language == .zh
                 ? "🎯 \(players[playerId].name) 使用【遥控骰子】，锁定步数为 \(steps)！"
@@ -954,14 +1162,21 @@ public final class GameEngine: ObservableObject {
             showToast(msg, emoji: "📉", accentHex: card.kind.accentHex)
 
         case .banishSpirit:
-            if let mySp = players[playerId].attachedSpirit, !mySp.kind.isGood {
+            if let tid = targetPlayerId, players.indices.contains(tid), let targetSp = players[tid].attachedSpirit {
+                players[tid].attachedSpirit = nil
+                let msg = tid == playerId
+                    ? (language == .zh ? "🔔 叮铃铃！\(players[playerId].name) 成功送走了【\(targetSp.kind.title.zh)】！" : "🔔 Ding! \(players[playerId].name) banished \(targetSp.kind.title.en)!")
+                    : (language == .zh ? "🔔 \(players[playerId].name) 摇铃送走了 \(players[tid].name) 的【\(targetSp.kind.title.zh)】！" : "🔔 \(players[playerId].name) banished \(players[tid].name)'s \(targetSp.kind.title.en)!")
+                appendSystemLog(msg)
+                showToast(msg, emoji: "🔔", accentHex: card.kind.accentHex, tileId: players[tid].position)
+            } else if let mySp = players[playerId].attachedSpirit, !mySp.kind.isGood {
                 players[playerId].attachedSpirit = nil
                 let msg = language == .zh
                     ? "🔔 叮铃铃！\(players[playerId].name) 成功送走了【\(mySp.kind.title.zh)】！"
                     : "🔔 Ding! \(players[playerId].name) banished \(mySp.kind.title.en)!"
                 appendSystemLog(msg)
-                showToast(msg, emoji: "🔔", accentHex: card.kind.accentHex)
-            } else if let tid = targetPlayerId ?? activePlayers.first(where: { $0.id != playerId && $0.attachedSpirit?.kind.isGood == true })?.id,
+                showToast(msg, emoji: "🔔", accentHex: card.kind.accentHex, tileId: players[playerId].position)
+            } else if let tid = activePlayers.first(where: { $0.id != playerId && $0.attachedSpirit?.kind.isGood == true })?.id,
                       players.indices.contains(tid),
                       let rivalSp = players[tid].attachedSpirit {
                 players[tid].attachedSpirit = nil
@@ -969,7 +1184,7 @@ public final class GameEngine: ObservableObject {
                     ? "🔔 \(players[playerId].name) 摇铃送走了 \(players[tid].name) 的【\(rivalSp.kind.title.zh)】！"
                     : "🔔 \(players[playerId].name) banished \(players[tid].name)'s \(rivalSp.kind.title.en)!"
                 appendSystemLog(msg)
-                showToast(msg, emoji: "🔔", accentHex: card.kind.accentHex)
+                showToast(msg, emoji: "🔔", accentHex: card.kind.accentHex, tileId: players[tid].position)
             } else {
                 players[playerId].attachedSpirit = nil
                 let msg = language == .zh ? "🔔 清风铃铛响起，消除一切神明状态！" : "🔔 Wind bell cleared spirits!"
@@ -979,7 +1194,7 @@ public final class GameEngine: ObservableObject {
         case .fortuneSprite:
             players[playerId].fortuneSpriteTurns += 2
             if config.isRichmanFunHD {
-                attachSpirit(.wealth, to: playerId, duration: 3)
+                attachSpirit(.wealth, to: playerId, duration: 5)
             } else {
                 let msg = language == .zh
                     ? "🧧 财神降临 \(players[playerId].name)！未来 2 回合收租 +50% 且免税！"
@@ -1014,9 +1229,9 @@ public final class GameEngine: ObservableObject {
             return
         }
 
-        // Broke Spirit start-of-turn cash leak
+        // Broke Spirit start-of-turn cash leak & Blessing Spirit start-of-turn bonus tickets
         if players[pid].attachedSpirit?.kind == .broke {
-            let leak = min(players[pid].cash, 80)
+            let leak = min(players[pid].cash, 100)
             players[pid].cash -= leak
             if config.freeParkingJackpot { freeParkingPot += leak }
             let msg = language == .zh
@@ -1024,6 +1239,13 @@ public final class GameEngine: ObservableObject {
                 : "💨 Broke Imp leaked $\(leak) from \(players[pid].name)'s pocket!"
             appendSystemLog(msg)
             showToast("-$\(leak) 💨", emoji: "💨", accentHex: "#64748B", tileId: players[pid].position)
+        } else if config.isRichmanFunHD && players[pid].attachedSpirit?.kind == .blessing {
+            players[pid].pointTickets += 15
+            let msg = language == .zh
+                ? "🍀 小福神显灵！送给 \(players[pid].name) +15 点券！"
+                : "🍀 Blessing God gifted \(players[pid].name) +15 Point Tickets!"
+            appendSystemLog(msg)
+            showToast("🍀 +15🎫", emoji: "🍀", accentHex: "#10B981", tileId: players[pid].position)
         }
 
         // 2-Tile Resort Hotel stay countdown (rests at hotel for 1–6 turns without re-paying rent)
@@ -1066,24 +1288,23 @@ public final class GameEngine: ObservableObject {
         let isTurtle = players[pid].turtleTurns > 0
         if isTurtle { players[pid].turtleTurns -= 1 }
 
-        let finalDice: (Int, Int)
+        let activeDiceCount = effectiveDiceCount(for: pid)
+        let finalDiceValues: [Int]
         let isForcedSteps: Bool
         let forcedSteps: Int
 
         if let target = remoteTarget {
             isForcedSteps = true
             forcedSteps = target
-            let d1 = max(1, min(6, target / 2))
-            let d2 = max(1, min(6, target - d1))
-            finalDice = (d1, d2)
+            finalDiceValues = Self.splitStepsIntoDice(target, preferredCount: activeDiceCount)
         } else if isTurtle {
             isForcedSteps = true
             forcedSteps = 1
-            finalDice = (1, 1)
+            finalDiceValues = [1]
         } else {
             isForcedSteps = false
-            finalDice = (Int.random(in: 1...6), Int.random(in: 1...6))
-            forcedSteps = finalDice.0 + finalDice.1
+            finalDiceValues = (0..<activeDiceCount).map { _ in Int.random(in: 1...6) }
+            forcedSteps = finalDiceValues.reduce(0, +)
         }
 
         animationTask?.cancel()
@@ -1092,21 +1313,22 @@ public final class GameEngine: ObservableObject {
             let tumbleFrames = isForcedSteps ? 4 : 8
             let frameNs = UInt64(58_000_000 / speed)
             for _ in 0..<tumbleFrames {
-                self.dice = (Int.random(in: 1...6), Int.random(in: 1...6))
+                self.syncDiceDisplay((0..<finalDiceValues.count).map { _ in Int.random(in: 1...6) })
                 try? await Task.sleep(nanoseconds: frameNs)
                 if Task.isCancelled { return }
             }
-            self.dice = finalDice
+            self.syncDiceDisplay(finalDiceValues)
             self.isDiceRolling = false
 
             let totalSteps = forcedSteps
-            let rolledDoubles = !isForcedSteps && (finalDice.0 == finalDice.1)
+            let rolledDoubles = !isForcedSteps && finalDiceValues.count == 2 && (finalDiceValues[0] == finalDiceValues[1])
+            let jailEscapedByRoll = rolledDoubles || (self.config.isRichmanFunHD && finalDiceValues.count == 1 && finalDiceValues[0] == 6) || (self.config.isRichmanFunHD && finalDiceValues.count == 3 && Set(finalDiceValues).count == 1)
 
-            if self.handleJailAfterRoll(playerId: pid, d1: finalDice.0, d2: finalDice.1, rolledDoubles: rolledDoubles) {
+            if self.handleJailAfterRoll(playerId: pid, rolledValues: finalDiceValues, escapedByRoll: jailEscapedByRoll) {
                 return
             }
 
-            if rolledDoubles {
+            if !self.config.isRichmanFunHD && rolledDoubles {
                 self.consecutiveDoubles += 1
                 if self.consecutiveDoubles >= 3 {
                     self.sendToJail(playerId: pid, reason: LocalizedText("连续掷出 3 次豹子，去泡泡小憩所冷静一下！", "Rolled 3 doubles in a row — off to Bubble Jail!"))
@@ -1134,6 +1356,9 @@ public final class GameEngine: ObservableObject {
                 // Spirit pickup while passing or landing!
                 if self.config.isRichmanFunHD, let spirit = self.boardSpirits.removeValue(forKey: nextPos) {
                     self.attachSpirit(spirit, to: pid)
+                } else if self.config.isRichmanFunHD {
+                    // Passing by a rival while carrying Misfortune/Broke transfers the bad god to them!
+                    _ = self.tryTransferBadSpiritOnPass(moverId: pid, at: nextPos)
                 }
 
                 // Time Bomb check!
@@ -1169,8 +1394,22 @@ public final class GameEngine: ObservableObject {
         }
     }
 
+    private static func splitStepsIntoDice(_ total: Int, preferredCount: Int) -> [Int] {
+        let needed = max(1, min(3, Int(ceil(Double(max(1, total)) / 6.0))))
+        let count = max(needed, min(3, preferredCount))
+        var rem = max(count, min(count * 6, total))
+        var result: [Int] = []
+        for idx in 0..<count {
+            let left = count - idx - 1
+            let val = max(1, min(6, rem - left))
+            result.append(val)
+            rem -= val
+        }
+        return result
+    }
+
     /// Synchronous deterministic roll & move (for XCTests and fast simulation).
-    public func rollAndMoveInstant(forcedDice: (Int, Int)? = nil) {
+    public func rollAndMoveInstant(forcedDice: (Int, Int)? = nil, forcedDiceList: [Int]? = nil) {
         guard phase == .preRoll else { return }
         let pid = currentPlayerIndex
 
@@ -1181,9 +1420,11 @@ public final class GameEngine: ObservableObject {
         }
 
         if players[pid].attachedSpirit?.kind == .broke {
-            let leak = min(players[pid].cash, 80)
+            let leak = min(players[pid].cash, 100)
             players[pid].cash -= leak
             if config.freeParkingJackpot { freeParkingPot += leak }
+        } else if config.isRichmanFunHD && players[pid].attachedSpirit?.kind == .blessing {
+            players[pid].pointTickets += 15
         }
 
         if players[pid].hotelStayTurns > 0 {
@@ -1205,38 +1446,42 @@ public final class GameEngine: ObservableObject {
         let isTurtle = players[pid].turtleTurns > 0
         if isTurtle { players[pid].turtleTurns -= 1 }
 
-        let finalDice: (Int, Int)
+        let activeDiceCount = effectiveDiceCount(for: pid)
+        let finalDiceValues: [Int]
         let isForcedSteps: Bool
         let totalSteps: Int
 
         if let target = remoteTarget {
             isForcedSteps = true
             totalSteps = target
-            let d1 = max(1, min(6, target / 2))
-            let d2 = max(1, min(6, target - d1))
-            finalDice = (d1, d2)
+            finalDiceValues = Self.splitStepsIntoDice(target, preferredCount: activeDiceCount)
         } else if isTurtle {
             isForcedSteps = true
             totalSteps = 1
-            finalDice = (1, 1)
+            finalDiceValues = [1]
+        } else if let list = forcedDiceList, !list.isEmpty {
+            isForcedSteps = false
+            finalDiceValues = list.map { max(1, min(6, $0)) }
+            totalSteps = finalDiceValues.reduce(0, +)
         } else if let forced = forcedDice {
             isForcedSteps = false
-            finalDice = forced
+            finalDiceValues = [forced.0, forced.1]
             totalSteps = forced.0 + forced.1
         } else {
             isForcedSteps = false
-            finalDice = (Int.random(in: 1...6), Int.random(in: 1...6))
-            totalSteps = finalDice.0 + finalDice.1
+            finalDiceValues = (0..<activeDiceCount).map { _ in Int.random(in: 1...6) }
+            totalSteps = finalDiceValues.reduce(0, +)
         }
 
-        dice = finalDice
-        let rolledDoubles = !isForcedSteps && (finalDice.0 == finalDice.1)
+        syncDiceDisplay(finalDiceValues)
+        let rolledDoubles = !isForcedSteps && finalDiceValues.count == 2 && (finalDiceValues[0] == finalDiceValues[1])
+        let jailEscapedByRoll = rolledDoubles || (config.isRichmanFunHD && finalDiceValues.count == 1 && finalDiceValues[0] == 6) || (config.isRichmanFunHD && finalDiceValues.count == 3 && Set(finalDiceValues).count == 1)
 
-        if handleJailAfterRoll(playerId: pid, d1: finalDice.0, d2: finalDice.1, rolledDoubles: rolledDoubles) {
+        if handleJailAfterRoll(playerId: pid, rolledValues: finalDiceValues, escapedByRoll: jailEscapedByRoll) {
             return
         }
 
-        if rolledDoubles {
+        if !config.isRichmanFunHD && rolledDoubles {
             consecutiveDoubles += 1
             if consecutiveDoubles >= 3 {
                 sendToJail(playerId: pid, reason: LocalizedText("连续掷出 3 次豹子，去泡泡小憩所冷静一下！", "Rolled 3 doubles in a row — off to Bubble Jail!"))
@@ -1257,6 +1502,8 @@ public final class GameEngine: ObservableObject {
             }
             if config.isRichmanFunHD, let spirit = boardSpirits.removeValue(forKey: nextPos) {
                 attachSpirit(spirit, to: pid)
+            } else if config.isRichmanFunHD {
+                _ = tryTransferBadSpiritOnPass(moverId: pid, at: nextPos)
             }
             if timeBombs.contains(nextPos) {
                 timeBombs.remove(nextPos)
@@ -1291,16 +1538,18 @@ public final class GameEngine: ObservableObject {
         phase = .postRoll
     }
 
-    private func handleJailAfterRoll(playerId: Int, d1: Int, d2: Int, rolledDoubles: Bool) -> Bool {
+    private func handleJailAfterRoll(playerId: Int, rolledValues: [Int], escapedByRoll: Bool) -> Bool {
         guard players[playerId].isInJail else { return false }
-        if rolledDoubles {
+        let rollSummary = rolledValues.map(String.init).joined(separator: "+")
+        let total = rolledValues.reduce(0, +)
+        if escapedByRoll {
             players[playerId].isInJail = false
             players[playerId].jailTurns = 0
             canRollAgain = false
             consecutiveDoubles = 0
             let msg = language == .zh
-                ? "🎉 \(players[playerId].name) 掷出豹子 (\(d1)+\(d2))，欢快逃出泡泡小憩所！"
-                : "🎉 \(players[playerId].name) rolled doubles (\(d1)+\(d2)) and escaped Bubble Jail!"
+                ? "🎉 \(players[playerId].name) 掷出好运点数 (\(rollSummary))，欢快逃出泡泡小憩所！"
+                : "🎉 \(players[playerId].name) rolled lucky (\(rollSummary)) and escaped Bubble Jail!"
             appendSystemLog(msg)
             showToast(msg, emoji: "🫧", accentHex: "#2BB88E", tileId: 10)
             return false
@@ -1314,8 +1563,8 @@ public final class GameEngine: ObservableObject {
                     players[playerId].cash -= fine
                     if config.freeParkingJackpot { freeParkingPot += fine }
                     let msg = language == .zh
-                        ? "🫧 \(players[playerId].name) 第 3 回合缴 $50 离开泡泡屋并前进 \(d1 + d2) 格。"
-                        : "🫧 \(players[playerId].name) paid $50 on turn 3 in Bubble Jail and moves \(d1 + d2)."
+                        ? "🫧 \(players[playerId].name) 第 3 回合缴 $50 离开泡泡屋并前进 \(total) 格。"
+                        : "🫧 \(players[playerId].name) paid $50 on turn 3 in Bubble Jail and moves \(total)."
                     appendSystemLog(msg)
                     return false
                 } else {
@@ -1332,8 +1581,8 @@ public final class GameEngine: ObservableObject {
                 }
             } else {
                 let msg = language == .zh
-                    ? "🫧 \(players[playerId].name) 掷出 \(d1)+\(d2)，仍在泡泡小憩所休息（第 \(players[playerId].jailTurns)/3 回合）。"
-                    : "🫧 \(players[playerId].name) rolled \(d1)+\(d2) and rests in Bubble Jail (\(players[playerId].jailTurns)/3)."
+                    ? "🫧 \(players[playerId].name) 掷出 \(rollSummary)，仍在泡泡小憩所休息（第 \(players[playerId].jailTurns)/3 回合）。"
+                    : "🫧 \(players[playerId].name) rolled \(rollSummary) and rests in Bubble Jail (\(players[playerId].jailTurns)/3)."
                 appendSystemLog(msg)
                 phase = .postRoll
                 return true
@@ -1636,17 +1885,33 @@ public final class GameEngine: ObservableObject {
                     if players[playerId].attachedSpirit?.kind == .wealth {
                         playEffect(.shieldDing)
                         let msg = language == .zh
-                            ? "🧧 小财神护体！\(players[playerId].name) 免缴【\(tileDisplayTitle(for: pos))】$\(rent) 过路费！"
-                            : "🧧 Wealth Spirit waived $\(rent) rent for \(players[playerId].name)!"
+                            ? "🧧 大财神附身显灵！\(players[playerId].name) 免缴【\(tileDisplayTitle(for: pos))】$\(rent) 过路费！"
+                            : "🧧 Wealth God waived $\(rent) rent for \(players[playerId].name)!"
                         appendSystemLog(msg)
-                        showToast("🧧 $0 RENT!", emoji: "🧧", accentHex: "#EF4444", tileId: pos)
+                        showToast("🧧 财神免租!", emoji: "🧧", accentHex: "#EF4444", tileId: pos)
+                        showSpiritNotice(
+                            spirit: .wealth,
+                            playerName: players[playerId].name,
+                            headline: language == .zh ? "大财神显灵！免缴 $\(rent) 过路费！" : "Wealth God waived $\(rent) rent!",
+                            subline: tileDisplayTitle(for: pos),
+                            turnsLeft: players[playerId].attachedSpirit?.remainingTurns ?? 1
+                        )
                         finishLandingStep()
                         return
                     }
 
-                    // Misfortune Imp doubles rent paid!
+                    // Misfortune God doubles rent paid; Broke Imp adds +25%!
                     if players[playerId].attachedSpirit?.kind == .misfortune {
                         rent *= 2
+                        showSpiritNotice(
+                            spirit: .misfortune,
+                            playerName: players[playerId].name,
+                            headline: language == .zh ? "大衰神作祟！过路费翻倍至 $\(rent)！" : "Misfortune God DOUBLED rent to $\(rent)!",
+                            subline: language == .zh ? "快用送神卡，或路过对手把衰神甩给TA！" : "Use Banish Card or pass a rival to dump it!",
+                            turnsLeft: players[playerId].attachedSpirit?.remainingTurns ?? 1
+                        )
+                    } else if players[playerId].attachedSpirit?.kind == .broke {
+                        rent = Int(ceil(Double(rent) * 1.25))
                     }
 
                     if players[playerId].hasRentShield {
@@ -1824,14 +2089,27 @@ public final class GameEngine: ObservableObject {
         } else {
             base = BoardDefinition.tile(tileId).price
         }
+        if config.isRichmanFunHD, players.indices.contains(buyerId) {
+            if players[buyerId].attachedSpirit?.kind == .wealth {
+                return 0 // 大财神附身买单免费购地!
+            }
+            if players[buyerId].hasBuyoutBuff {
+                return max(10, base / 2)
+            }
+            if players[buyerId].attachedSpirit?.kind == .misfortune {
+                return Int((Double(base) * 1.5 / 10.0).rounded()) * 10 // 大衰神捣乱多花 50%!
+            }
+            return base
+        }
         if players.indices.contains(buyerId), players[buyerId].hasBuyoutBuff {
             return max(10, base / 2)
         }
         return base
     }
 
-    /// Progressive upgrade cost in Richman 4 Fun HD (scales cleanly by current building level Lv.0→Lv.5!).
-    public func effectiveBuildCost(for tileId: Int, fromLevel: Int? = nil) -> Int {
+    /// Progressive upgrade cost in Richman 4 Fun HD (scales cleanly by current building level Lv.0→Lv.5,
+    /// with Wealth God making upgrades FREE and Misfortune God adding +50%!).
+    public func effectiveBuildCost(for tileId: Int, fromLevel: Int? = nil, builderId: Int? = nil) -> Int {
         let base: Int
         if config.isRichmanFunHD, let big = BoardDefinition.bigLot(for: tileId) {
             base = big.buildCost
@@ -1842,7 +2120,16 @@ public final class GameEngine: ObservableObject {
         let lv = max(0, min(4, fromLevel ?? (ownership[tileId]?.houses ?? 0)))
         let multipliers: [Double] = [1.0, 1.5, 2.0, 2.6, 3.2]
         let scaled = Double(base) * multipliers[lv]
-        return max(10, Int((scaled / 10.0).rounded()) * 10)
+        let normal = max(10, Int((scaled / 10.0).rounded()) * 10)
+        if let bid = builderId, players.indices.contains(bid) {
+            if players[bid].attachedSpirit?.kind == .wealth {
+                return 0 // 大财神买单免费升级建房!
+            }
+            if players[bid].attachedSpirit?.kind == .misfortune {
+                return Int((Double(normal) * 1.5 / 10.0).rounded()) * 10
+            }
+        }
+        return normal
     }
 
     public func buyCurrentProperty() {
@@ -1855,8 +2142,11 @@ public final class GameEngine: ObservableObject {
             return
         }
 
-        let usedDiscount = players[pid].hasBuyoutBuff
-        players[pid].hasBuyoutBuff = false
+        let paidByWealthGod = config.isRichmanFunHD && players[pid].attachedSpirit?.kind == .wealth && cost == 0
+        let usedDiscount = !paidByWealthGod && players[pid].hasBuyoutBuff
+        if !paidByWealthGod {
+            players[pid].hasBuyoutBuff = false
+        }
         players[pid].cash -= cost
         players[pid].propertiesBought += 1
         setOwnershipSynced(for: tileId, value: PropertyOwnership(ownerId: pid))
@@ -1864,14 +2154,16 @@ public final class GameEngine: ObservableObject {
 
         playEffect(.buyStamp)
         let title = tileDisplayTitle(for: tileId)
-        let discountTag = usedDiscount ? (language == .zh ? "（5折特权！）" : " (50% off!)") : ""
+        let discountTag = paidByWealthGod
+            ? (language == .zh ? "（🧧 大财神买单免费！）" : " (🧧 FREE via Wealth God!)")
+            : (usedDiscount ? (language == .zh ? "（5折特权！）" : " (50% off!)") : "")
         let isBig = config.isRichmanFunHD && BoardDefinition.bigLot(for: tileId) != nil
         let msg = language == .zh
             ? "\(isBig ? "🏗️" : "🏡") \(players[pid].name) 以 $\(cost) 买下【\(title)】\(discountTag)！"
             : "\(isBig ? "🏗️" : "🏡") \(players[pid].name) bought \(title) for $\(cost)\(discountTag)!"
         appendSystemLog(msg)
-        showToast(language == .zh ? "✅ 已买下【\(title)】!" : "✅ Bought \(title)!", emoji: isBig ? "🏗️" : tile.emoji, accentHex: players[pid].persona.accentHex, tileId: tileId)
-        speakVoice(language == .zh ? "买下\(title)啦！" : "Bought \(title)!", persona: players[pid].persona)
+        showToast(paidByWealthGod ? (language == .zh ? "🧧 财神免费买下【\(title)】!" : "🧧 Wealth God FREE \(title)!") : (language == .zh ? "✅ 已买下【\(title)】!" : "✅ Bought \(title)!"), emoji: paidByWealthGod ? "🧧" : (isBig ? "🏗️" : tile.emoji), accentHex: players[pid].persona.accentHex, tileId: tileId)
+        speakVoice(paidByWealthGod ? (language == .zh ? "谢谢大财神请客，免费买下\(title)！" : "Thanks Wealth God! Got \(title) for free!") : (language == .zh ? "买下\(title)啦！" : "Bought \(title)!"), persona: players[pid].persona)
         finishLandingStep()
     }
 
@@ -2375,7 +2667,7 @@ public final class GameEngine: ObservableObject {
             guard remainingBankHouses > 0 else { return false }
         }
 
-        return players[playerId].cash >= effectiveBuildCost(for: tileId)
+        return players[playerId].cash >= effectiveBuildCost(for: tileId, builderId: playerId)
     }
 
     @discardableResult
@@ -2385,7 +2677,8 @@ public final class GameEngine: ObservableObject {
             return false
         }
         let tile = BoardDefinition.tile(tileId)
-        let cost = effectiveBuildCost(for: tileId)
+        let cost = effectiveBuildCost(for: tileId, builderId: playerId)
+        let paidByWealthGod = config.isRichmanFunHD && players[playerId].attachedSpirit?.kind == .wealth && cost == 0
         players[playerId].cash -= cost
         if config.isRichmanFunHD {
             upgradedThisTurn = true
@@ -2435,10 +2728,14 @@ public final class GameEngine: ObservableObject {
         } else {
             setOwnershipSynced(for: tileId, value: updated)
             playEffect(.houseBuild)
+            let freeTag = paidByWealthGod ? (language == .zh ? "（🧧 大财神免单！）" : " (🧧 FREE via Wealth God!)") : ""
             let msg = language == .zh
-                ? "🏠 \(players[playerId].name) 花 $\(cost) 将【\(tile.name.zh)】升级到了 Lv.\(newCount) 建筑！"
-                : "🏠 \(players[playerId].name) spent $\(cost) to upgrade \(tile.name.en) to Lv.\(newCount)!"
+                ? "🏠 \(players[playerId].name) 花 $\(cost) 将【\(tile.name.zh)】升级到了 Lv.\(newCount) 建筑\(freeTag)！"
+                : "🏠 \(players[playerId].name) spent $\(cost) to upgrade \(tile.name.en) to Lv.\(newCount)\(freeTag)!"
             appendSystemLog(msg)
+            if paidByWealthGod {
+                showToast(language == .zh ? "🧧 财神免费升级 Lv.\(newCount)!" : "🧧 Wealth God FREE Lv.\(newCount)!", emoji: "🧧", accentHex: "#EF4444", tileId: tileId)
+            }
         }
         return true
     }
@@ -2686,6 +2983,7 @@ public final class GameEngine: ObservableObject {
         }
 
         currentPlayerIndex = nextIdx
+        refreshIdleDicePreview(for: nextIdx)
 
         if config.fastPassAndPlayBanner && humanPlayersCount >= 2 && !players[nextIdx].isAI {
             phase = .passDevice(nextPlayerId: nextIdx)

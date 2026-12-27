@@ -102,7 +102,19 @@ public enum LocalStrategyAgent {
         guard !p.strategyCards.isEmpty, p.clinicTurns == 0 else { return nil }
         let lang = engine.language
 
-        // 0. Banish attached Misfortune / Broke Spirit immediately!
+        // 0a. Equip Sports Car (3 dice) or Motorcycle (2 dice) immediately when held!
+        if engine.config.isRichmanFunHD {
+            if p.vehicle != .car, let card = p.strategyCards.first(where: { $0.kind == .carCard }) {
+                let talk = lang == .zh ? "嘀嘀！换上小汽车，三颗骰子冲呀！" : "Beep beep! Upgrading to Sports Car for 3 dice!"
+                return PlannedCardPlay(cardId: card.id, kind: .carCard, tableTalk: talk, reasoning: "Equips Sports Car (1–3 dice).")
+            }
+            if p.vehicle == .foot, let card = p.strategyCards.first(where: { $0.kind == .motorcycleCard }) {
+                let talk = lang == .zh ? "骑上小摩托，两颗骰子飞驰小镇！" : "Hopping on my Motorcycle for 2 dice!"
+                return PlannedCardPlay(cardId: card.id, kind: .motorcycleCard, tableTalk: talk, reasoning: "Equips Motorcycle (1–2 dice).")
+            }
+        }
+
+        // 0b. Banish attached Misfortune / Broke Spirit immediately!
         if let card = p.strategyCards.first(where: { $0.kind == .banishSpirit }) {
             if let mySp = p.attachedSpirit, !mySp.kind.isGood {
                 let talk = lang == .zh ? "叮铃铃！快把【\(mySp.kind.title.zh)】送走！" : "Ding! Banishing \(mySp.kind.title.en) right away!"
@@ -168,11 +180,12 @@ public enum LocalStrategyAgent {
             }
         }
 
-        // 5. Remote Dice: scan 1...12 steps ahead for highest-value landing
+        // 5. Remote Dice: scan 1...maxSteps ahead for highest-value landing
         if !p.isInJail, let card = p.strategyCards.first(where: { $0.kind == .remoteDice }) {
+            let maxStep = engine.maxRemoteDiceSteps(for: playerId)
             var bestStep: Int? = nil
             var bestScore = 80
-            for step in 1...12 {
+            for step in 1...maxStep {
                 let target = (p.position + step) % BoardDefinition.tileCount
                 if engine.timeBombs.contains(target) { continue }
                 let tile = BoardDefinition.tile(target)
@@ -290,13 +303,61 @@ public enum LocalStrategyAgent {
         return nil
     }
 
-    // MARK: - Richman 4 Fun HD AI Visits (Card Shop, Bank, Stock Market)
+    // MARK: - Richman 4 Fun HD AI Vehicle Dice Choice & Shop Visits
+
+    public static func chooseBestDiceCount(for playerId: Int, in engine: GameEngine) -> Int {
+        guard engine.config.isRichmanFunHD, engine.players.indices.contains(playerId) else { return 2 }
+        let p = engine.players[playerId]
+        let maxD = p.vehicle.maxDice
+        guard maxD > 1 else { return 1 }
+
+        // If carrying a bad spirit and a rival is close ahead (1...6), slow down to 1 die to bump & dump it onto them!
+        if let sp = p.attachedSpirit, !sp.kind.isGood {
+            let rivalClose = (1...6).contains { step in
+                let tid = (p.position + step) % BoardDefinition.tileCount
+                return engine.activePlayers.contains { $0.id != playerId && $0.position == tid }
+            }
+            if rivalClose { return 1 }
+        }
+
+        // Evaluate average expected landing score across 1...maxD dice
+        var bestCount = maxD
+        var bestAvg = -Double.infinity
+        for dCount in 1...maxD {
+            let low = dCount
+            let high = dCount * 6
+            var sum = 0.0
+            for step in low...high {
+                let tid = (p.position + step) % BoardDefinition.tileCount
+                let tile = BoardDefinition.tile(tid)
+                var s = 0.0
+                if engine.timeBombs.contains(tid) { s -= 260 }
+                if let spirit = engine.boardSpirits[tid] { s += spirit.isGood ? 210 : -190 }
+                if tile.isOwnable, engine.ownership[tid] == nil, p.cash >= engine.effectivePurchasePrice(for: tid, buyerId: playerId) {
+                    s += 90
+                } else if let prop = engine.ownership[tid], prop.ownerId != playerId, !prop.isMortgaged {
+                    s -= Double(engine.calculateRent(for: tid, diceTotal: step)) * 1.4
+                }
+                sum += s
+            }
+            // Slight speed bonus for rolling more dice to loop START faster
+            let avg = (sum / Double(high - low + 1)) + Double(dCount) * 8.0
+            if avg > bestAvg {
+                bestAvg = avg
+                bestCount = dCount
+            }
+        }
+        return bestCount
+    }
 
     public static func handleCardShopVisit(playerId: Int, in engine: GameEngine) {
         let p = engine.players[playerId]
-        let wishlist: [StrategyCardKind] = p.persona == .panda
+        var wishlist: [StrategyCardKind] = []
+        if p.vehicle != .car { wishlist.append(.carCard) }
+        if p.vehicle == .foot { wishlist.append(.motorcycleCard) }
+        wishlist += (p.persona == .panda
             ? [.timeBomb, .equalizeWealth, .monsterCard, .remoteDice, .roadblock]
-            : [.remoteDice, .upgradeCard, .rentShield, .redStockCard, .banishSpirit, .fortuneSprite]
+            : [.remoteDice, .upgradeCard, .rentShield, .redStockCard, .banishSpirit, .fortuneSprite])
         var bought = 0
         for kind in wishlist where bought < 2 {
             if engine.players[playerId].pointTickets >= kind.ticketCost && engine.players[playerId].strategyCards.count < engine.maxHandSize {
@@ -431,7 +492,7 @@ public enum LocalStrategyAgent {
             guard !buildable.isEmpty else { break }
             let best = buildable.max { buildPriority(tileId: $0, playerId: playerId, engine: engine) < buildPriority(tileId: $1, playerId: playerId, engine: engine) }
             guard let target = best else { break }
-            let cost = engine.effectiveBuildCost(for: target)
+            let cost = engine.effectiveBuildCost(for: target, builderId: playerId)
             let minKeep = p.difficulty == .master ? max(90, reserve - 60) : reserve
             guard engine.players[playerId].cash - cost >= minKeep else { break }
             let preferredLm: CommercialLandmark = p.persona == .panda ? .researchLab : (p.persona == .duck ? .resortHotel : .shoppingMall)

@@ -241,11 +241,39 @@ public struct RichmanRoadTileView: View {
     let hasBomb: Bool
     let spirit: TownSpiritKind?
     let isCurrentTile: Bool
+    let cardTargetBadge: String?
+    let cardTargetColor: Color?
     let language: AppLanguage
 
     private let w: CGFloat = 148
     private let h: CGFloat = 74
     private let slab: CGFloat = 8
+
+    public init(
+        tile: BoardTile,
+        plotSide: Int,
+        ownership: PropertyOwnership?,
+        ownerPersona: AIPersona?,
+        hasRoadblock: Bool,
+        hasBomb: Bool,
+        spirit: TownSpiritKind?,
+        isCurrentTile: Bool,
+        cardTargetBadge: String? = nil,
+        cardTargetColor: Color? = nil,
+        language: AppLanguage
+    ) {
+        self.tile = tile
+        self.plotSide = plotSide
+        self.ownership = ownership
+        self.ownerPersona = ownerPersona
+        self.hasRoadblock = hasRoadblock
+        self.hasBomb = hasBomb
+        self.spirit = spirit
+        self.isCurrentTile = isCurrentTile
+        self.cardTargetBadge = cardTargetBadge
+        self.cardTargetColor = cardTargetColor
+        self.language = language
+    }
 
     public var body: some View {
         ZStack {
@@ -275,8 +303,18 @@ public struct RichmanRoadTileView: View {
                 var topFace = Path()
                 topFace.move(to: top); topFace.addLine(to: right); topFace.addLine(to: bot); topFace.addLine(to: left)
                 topFace.closeSubpath()
-                ctx.fill(topFace, with: .color(isCurrentTile ? Color(hex: "#AAB8C8") : Color(hex: "#939FA9")))
-                ctx.stroke(topFace, with: .color(isCurrentTile ? CartoonPalette.sunny : Color(hex: "#6B7684")), lineWidth: isCurrentTile ? 3.5 : 1.6)
+                let fillColor: Color
+                if let targetColor = cardTargetColor {
+                    fillColor = targetColor.opacity(0.42)
+                } else {
+                    fillColor = isCurrentTile ? Color(hex: "#AAB8C8") : Color(hex: "#939FA9")
+                }
+                ctx.fill(topFace, with: .color(fillColor))
+                ctx.stroke(
+                    topFace,
+                    with: .color(cardTargetColor ?? (isCurrentTile ? CartoonPalette.sunny : Color(hex: "#6B7684"))),
+                    lineWidth: cardTargetColor != nil ? 4.8 : (isCurrentTile ? 3.5 : 1.6)
+                )
 
                 // Subtle inner asphalt sheen
                 let inset: CGFloat = 7
@@ -286,7 +324,7 @@ public struct RichmanRoadTileView: View {
                 inner.addLine(to: CGPoint(x: bot.x, y: bot.y - inset * 0.5))
                 inner.addLine(to: CGPoint(x: left.x + inset, y: left.y))
                 inner.closeSubpath()
-                ctx.stroke(inner, with: .color(.white.opacity(0.24)), lineWidth: 1.2)
+                ctx.stroke(inner, with: .color(.white.opacity(cardTargetColor != nil ? 0.65 : 0.24)), lineWidth: cardTargetColor != nil ? 2.0 : 1.2)
 
                 // Bright owner curb strip facing the bought lot (extra obvious ownership cue!)
                 if let ownerPersona {
@@ -337,29 +375,52 @@ public struct RichmanRoadTileView: View {
                     .offset(y: -4)
             }
 
-            // 3. Floating Roaming Spirit / Time Bomb / Roadblock right on top of the gray road!
+            // 3. Floating Illustrated Roaming Spirit / Time Bomb / Roadblock right on top of the gray road!
             if let spirit {
-                Text(spirit.emoji)
-                    .font(.system(size: 28))
-                    .padding(4)
-                    .background(Circle().fill(.white.opacity(0.96)))
-                    .overlay(Circle().stroke(Color(hex: spirit.accentHex), lineWidth: 2.5))
-                    .shadow(color: Color(hex: spirit.accentHex).opacity(0.45), radius: 5, y: 2)
-                    .offset(y: -30)
+                ZStack {
+                    Ellipse()
+                        .fill(Color(hex: spirit.accentHex).opacity(0.32))
+                        .frame(width: 68, height: 30)
+                        .overlay(Ellipse().stroke(spirit.isGood ? CartoonPalette.sunny : Color(hex: "#C084FC"), lineWidth: 2.2))
+                        .offset(y: 2)
+                    RichmanSpiritSpriteView(kind: spirit, size: 54, showLabel: true, turnsLeft: nil, language: language)
+                        .offset(y: -34)
+                }
             } else if hasBomb {
-                Text("💣")
-                    .font(.system(size: 25))
-                    .padding(4)
-                    .background(Circle().fill(Color(hex: "#FEE2E2")))
-                    .overlay(Circle().stroke(CartoonPalette.coral, lineWidth: 2.2))
-                    .offset(y: -26)
+                VStack(spacing: 1) {
+                    Text("💣")
+                        .font(.system(size: 27))
+                        .padding(5)
+                        .background(Circle().fill(Color(hex: "#FEE2E2")))
+                        .overlay(Circle().stroke(CartoonPalette.coral, lineWidth: 2.5))
+                        .shadow(color: CartoonPalette.coral.opacity(0.5), radius: 5, y: 2)
+                }
+                .offset(y: -26)
             } else if hasRoadblock {
-                Text("🚧")
-                    .font(.system(size: 25))
-                    .padding(4)
-                    .background(Circle().fill(.white))
-                    .overlay(Circle().stroke(CartoonPalette.ink, lineWidth: 2))
-                    .offset(y: -26)
+                VStack(spacing: 1) {
+                    Text("🚧")
+                        .font(.system(size: 27))
+                        .padding(5)
+                        .background(Circle().fill(Color(hex: "#FFF7ED")))
+                        .overlay(Circle().stroke(Color(hex: "#F97316"), lineWidth: 2.5))
+                        .shadow(color: Color(hex: "#F97316").opacity(0.45), radius: 5, y: 2)
+                }
+                .offset(y: -26)
+            }
+
+            // 4. Direct On-Map Tap Target Reticle & Distance/Action Pill (Roadblock, Time Bomb, Remote Dice)
+            if let badge = cardTargetBadge, let targetColor = cardTargetColor {
+                VStack(spacing: 2) {
+                    Text(badge)
+                        .font(.system(size: 12.5, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(targetColor))
+                        .overlay(Capsule().stroke(Color(hex: "#FFF9DB"), lineWidth: 2.2))
+                        .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.4))
+                        .shadow(color: targetColor.opacity(0.6), radius: 6, y: 3)
+                }
+                .offset(y: spirit != nil || hasRoadblock || hasBomb ? -58 : -24)
             }
         }
     }
@@ -407,18 +468,48 @@ public struct RichmanIsometricPlotView: View {
     let ownerPersona: AIPersona?
     let isTargetHighlight: Bool
     let isJustBought: Bool
+    let cardTargetLabel: String?
+    let cardTargetColor: Color?
     let language: AppLanguage
 
     private let w: CGFloat = 140
     private let h: CGFloat = 70
+
+    public init(
+        tile: BoardTile,
+        ownership: PropertyOwnership?,
+        ownerPersona: AIPersona?,
+        isTargetHighlight: Bool,
+        isJustBought: Bool,
+        cardTargetLabel: String? = nil,
+        cardTargetColor: Color? = nil,
+        language: AppLanguage
+    ) {
+        self.tile = tile
+        self.ownership = ownership
+        self.ownerPersona = ownerPersona
+        self.isTargetHighlight = isTargetHighlight
+        self.isJustBought = isJustBought
+        self.cardTargetLabel = cardTargetLabel
+        self.cardTargetColor = cardTargetColor
+        self.language = language
+    }
 
     public var body: some View {
         ZStack(alignment: .center) {
             // 1. TRUE 2:1 ISOMETRIC SQUARE LAND PAD (Starts NEUTRAL GRAY -> Vibrant Owner Rim!)
             squareLandPad
 
-            // 2. Pulsing Golden Target Highlight when player can Buy or Upgrade this exact square!
-            if isTargetHighlight {
+            // 2. Pulsing Target Highlight when player can Buy/Upgrade OR direct-tap target this plot with a card!
+            if let cardColor = cardTargetColor {
+                IsoDiamondShape()
+                    .fill(cardColor.opacity(0.28))
+                    .frame(width: w + 10, height: h + 6)
+                IsoDiamondShape()
+                    .stroke(cardColor, lineWidth: 6.5)
+                    .frame(width: w + 10, height: h + 6)
+                    .shadow(color: cardColor, radius: 10)
+            } else if isTargetHighlight {
                 IsoDiamondShape()
                     .stroke(Color(hex: "#FFE600"), lineWidth: 6)
                     .frame(width: w + 8, height: h + 4)
@@ -443,8 +534,18 @@ public struct RichmanIsometricPlotView: View {
             }
             .offset(y: -16)
 
-            // 4. Floating Golden Buy Callout right above the target gray plot!
-            if isTargetHighlight && ownership == nil && tile.isOwnable {
+            // 4. Floating Callout right above the plot!
+            if let label = cardTargetLabel, let cardColor = cardTargetColor {
+                Text(label)
+                    .font(.system(size: 11.5, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 3.5)
+                    .background(Capsule().fill(cardColor))
+                    .overlay(Capsule().stroke(Color(hex: "#FFF9DB"), lineWidth: 2))
+                    .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.4))
+                    .shadow(color: cardColor.opacity(0.6), radius: 5, y: 2)
+                    .offset(y: -56)
+            } else if isTargetHighlight && ownership == nil && tile.isOwnable {
                 Text(language == .zh ? "👇 买下 $\(tile.price)!" : "👇 BUY $\(tile.price)!")
                     .font(.system(size: 11, weight: .black, design: .rounded))
                     .foregroundStyle(CartoonPalette.ink)
@@ -606,7 +707,33 @@ public struct RichmanBigCommercialPlotView: View {
     let ownerPersona: AIPersona?
     let isTargetHighlight: Bool
     let isJustBought: Bool
+    let cardTargetLabel: String?
+    let cardTargetColor: Color?
     let language: AppLanguage
+
+    public init(
+        lot: BigCommercialLot,
+        primaryNode: RichmanMapNode,
+        secondaryNode: RichmanMapNode,
+        ownership: PropertyOwnership?,
+        ownerPersona: AIPersona?,
+        isTargetHighlight: Bool,
+        isJustBought: Bool,
+        cardTargetLabel: String? = nil,
+        cardTargetColor: Color? = nil,
+        language: AppLanguage
+    ) {
+        self.lot = lot
+        self.primaryNode = primaryNode
+        self.secondaryNode = secondaryNode
+        self.ownership = ownership
+        self.ownerPersona = ownerPersona
+        self.isTargetHighlight = isTargetHighlight
+        self.isJustBought = isJustBought
+        self.cardTargetLabel = cardTargetLabel
+        self.cardTargetColor = cardTargetColor
+        self.language = language
+    }
 
     /// True if the 2-tile lot extends along grid X (gx); false if it extends along grid Y (gy).
     private var spansGridX: Bool { primaryNode.plotGY == secondaryNode.plotGY }
@@ -661,8 +788,11 @@ public struct RichmanBigCommercialPlotView: View {
                 ctx.stroke(mainSlab, with: .color(ownerColor ?? Color(hex: "#8491A2")), lineWidth: ownerColor != nil ? 9.5 : 4)
                 ctx.stroke(mainSlab, with: .color(CartoonPalette.ink.opacity(ownership != nil ? 0.92 : 0.7)), lineWidth: 2.2)
 
-                // Golden pulsing purchase highlight ring
-                if isTargetHighlight {
+                // Golden pulsing purchase highlight ring or Card Direct-Tap highlight ring
+                if let cardColor = cardTargetColor {
+                    ctx.fill(mainSlab, with: .color(cardColor.opacity(0.26)))
+                    ctx.stroke(mainSlab, with: .color(cardColor), lineWidth: 7.5)
+                } else if isTargetHighlight {
                     ctx.stroke(mainSlab, with: .color(Color(hex: "#FFE600")), lineWidth: 6.5)
                 }
 
@@ -728,7 +858,17 @@ public struct RichmanBigCommercialPlotView: View {
                 .offset(y: 0)
             }
 
-            if isTargetHighlight && ownership == nil {
+            if let label = cardTargetLabel, let cardColor = cardTargetColor {
+                Text(label)
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11).padding(.vertical, 4)
+                    .background(Capsule().fill(cardColor))
+                    .overlay(Capsule().stroke(Color(hex: "#FFF9DB"), lineWidth: 2))
+                    .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.5))
+                    .shadow(color: cardColor.opacity(0.6), radius: 6, y: 2)
+                    .offset(y: -62)
+            } else if isTargetHighlight && ownership == nil {
                 Text(language == .zh ? "👇 2格商业大地 $\(lot.price)!" : "👇 2-TILE LOT $\(lot.price)!")
                     .font(.system(size: 12, weight: .black, design: .rounded))
                     .foregroundStyle(CartoonPalette.ink)
@@ -1013,5 +1153,230 @@ public struct RichmanBigComplex3DView: View {
             }
             .offset(y: 4)
         }
+    }
+}
+
+// MARK: - Illustrated 2.5D Floating Richman Spirit Sprite (财神 / 福神 / 土地公 / 衰神 / 穷神)
+
+public struct RichmanSpiritSpriteView: View {
+    let kind: TownSpiritKind
+    let size: CGFloat
+    var showLabel: Bool = true
+    var turnsLeft: Int? = nil
+    let language: AppLanguage
+
+    @State private var floatUp: Bool = false
+
+    public init(kind: TownSpiritKind, size: CGFloat = 52, showLabel: Bool = true, turnsLeft: Int? = nil, language: AppLanguage) {
+        self.kind = kind
+        self.size = size
+        self.showLabel = showLabel
+        self.turnsLeft = turnsLeft
+        self.language = language
+    }
+
+    public var body: some View {
+        let accent = Color(hex: kind.accentHex)
+        let auraColor: Color = kind.isGood ? Color(hex: "#FDE047") : Color(hex: "#A855F7")
+
+        VStack(spacing: 1) {
+            ZStack {
+                // Luminous deity aura / stormy gloom halo
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [auraColor.opacity(0.62), accent.opacity(0.22), .clear],
+                            center: .center,
+                            startRadius: size * 0.1,
+                            endRadius: size * 0.62
+                        )
+                    )
+                    .frame(width: size * 1.25, height: size * 1.25)
+
+                // Cute vector-illustrated 2.5D cartoon deity figure
+                Canvas { ctx, canvasSize in
+                    let w = canvasSize.width
+                    let h = canvasSize.height
+                    let cx = w * 0.5
+
+                    // Robe / cloak torso
+                    let robeRect = CGRect(x: cx - w * 0.28, y: h * 0.50, width: w * 0.56, height: h * 0.40)
+                    let robePath = Path(roundedRect: robeRect, cornerRadius: w * 0.16)
+                    let robeColor: Color = {
+                        switch kind {
+                        case .wealth:     return Color(hex: "#DC2626")
+                        case .blessing:   return Color(hex: "#10B981")
+                        case .land:       return Color(hex: "#D97706")
+                        case .misfortune: return Color(hex: "#581C87")
+                        case .broke:      return Color(hex: "#475569")
+                        }
+                    }()
+                    ctx.fill(robePath, with: .color(robeColor))
+                    ctx.stroke(robePath, with: .color(CartoonPalette.ink), lineWidth: 2)
+
+                    // Gold trim sash for good gods / ragged X-stitch for bad gods
+                    if kind.isGood {
+                        let sash = Path(roundedRect: CGRect(x: cx - w * 0.08, y: h * 0.54, width: w * 0.16, height: h * 0.34), cornerRadius: 3)
+                        ctx.fill(sash, with: .color(Color(hex: "#FACC15")))
+                    } else {
+                        var storm = Path()
+                        storm.addEllipse(in: CGRect(x: cx - w * 0.34, y: h * 0.02, width: w * 0.68, height: h * 0.24))
+                        ctx.fill(storm, with: .color(kind == .misfortune ? Color(hex: "#4C1D95") : Color(hex: "#64748B")))
+                        ctx.stroke(storm, with: .color(CartoonPalette.ink), lineWidth: 1.5)
+                    }
+
+                    // Head
+                    let headR = w * 0.23
+                    let headCenter = CGPoint(x: cx, y: h * 0.38)
+                    let headPath = Path(ellipseIn: CGRect(x: headCenter.x - headR, y: headCenter.y - headR, width: headR * 2, height: headR * 2))
+                    let skinColor: Color = kind.isGood ? Color(hex: "#FFE4C4") : (kind == .misfortune ? Color(hex: "#DDD6FE") : Color(hex: "#CBD5E1"))
+                    ctx.fill(headPath, with: .color(skinColor))
+                    ctx.stroke(headPath, with: .color(CartoonPalette.ink), lineWidth: 2)
+
+                    // Iconic Deity Headgear
+                    switch kind {
+                    case .wealth:
+                        // Festive Mandarin Wealth Hat with golden ingot + side wings!
+                        let wingL = Path(roundedRect: CGRect(x: cx - w * 0.44, y: h * 0.19, width: w * 0.20, height: h * 0.10), cornerRadius: 4)
+                        let wingR = Path(roundedRect: CGRect(x: cx + w * 0.24, y: h * 0.19, width: w * 0.20, height: h * 0.10), cornerRadius: 4)
+                        ctx.fill(wingL, with: .color(Color(hex: "#F59E0B")))
+                        ctx.fill(wingR, with: .color(Color(hex: "#F59E0B")))
+                        ctx.stroke(wingL, with: .color(CartoonPalette.ink), lineWidth: 1.5)
+                        ctx.stroke(wingR, with: .color(CartoonPalette.ink), lineWidth: 1.5)
+                        let hat = Path(roundedRect: CGRect(x: cx - w * 0.25, y: h * 0.10, width: w * 0.50, height: h * 0.19), cornerRadius: 6)
+                        ctx.fill(hat, with: .color(Color(hex: "#DC2626")))
+                        ctx.stroke(hat, with: .color(CartoonPalette.ink), lineWidth: 1.8)
+                        let ingot = Path(ellipseIn: CGRect(x: cx - w * 0.11, y: h * 0.13, width: w * 0.22, height: h * 0.11))
+                        ctx.fill(ingot, with: .color(Color(hex: "#FDE047")))
+
+                    case .blessing:
+                        let cap = Path(roundedRect: CGRect(x: cx - w * 0.25, y: h * 0.11, width: w * 0.50, height: h * 0.17), cornerRadius: 7)
+                        ctx.fill(cap, with: .color(Color(hex: "#059669")))
+                        ctx.stroke(cap, with: .color(CartoonPalette.ink), lineWidth: 1.8)
+                        let gem = Path(ellipseIn: CGRect(x: cx - w * 0.08, y: h * 0.14, width: w * 0.16, height: h * 0.10))
+                        ctx.fill(gem, with: .color(Color(hex: "#FDE047")))
+
+                    case .land:
+                        let cap = Path(roundedRect: CGRect(x: cx - w * 0.24, y: h * 0.12, width: w * 0.48, height: h * 0.16), cornerRadius: 8)
+                        ctx.fill(cap, with: .color(Color(hex: "#F59E0B")))
+                        ctx.stroke(cap, with: .color(CartoonPalette.ink), lineWidth: 1.8)
+                        // Fluffy white beard!
+                        let beard = Path(ellipseIn: CGRect(x: cx - w * 0.18, y: h * 0.46, width: w * 0.36, height: h * 0.20))
+                        ctx.fill(beard, with: .color(.white))
+                        ctx.stroke(beard, with: .color(CartoonPalette.ink), lineWidth: 1.4)
+
+                    case .misfortune:
+                        // Cute little purple devil horns!
+                        var lHorn = Path()
+                        lHorn.move(to: CGPoint(x: cx - w * 0.18, y: h * 0.24))
+                        lHorn.addLine(to: CGPoint(x: cx - w * 0.28, y: h * 0.09))
+                        lHorn.addLine(to: CGPoint(x: cx - w * 0.08, y: h * 0.18))
+                        lHorn.closeSubpath()
+                        var rHorn = Path()
+                        rHorn.move(to: CGPoint(x: cx + w * 0.18, y: h * 0.24))
+                        rHorn.addLine(to: CGPoint(x: cx + w * 0.28, y: h * 0.09))
+                        rHorn.addLine(to: CGPoint(x: cx + w * 0.08, y: h * 0.18))
+                        rHorn.closeSubpath()
+                        ctx.fill(lHorn, with: .color(Color(hex: "#A855F7")))
+                        ctx.fill(rHorn, with: .color(Color(hex: "#A855F7")))
+                        ctx.stroke(lHorn, with: .color(CartoonPalette.ink), lineWidth: 1.4)
+                        ctx.stroke(rHorn, with: .color(CartoonPalette.ink), lineWidth: 1.4)
+
+                    case .broke:
+                        let hood = Path(roundedRect: CGRect(x: cx - w * 0.24, y: h * 0.14, width: w * 0.48, height: h * 0.14), cornerRadius: 6)
+                        ctx.fill(hood, with: .color(Color(hex: "#334155")))
+                        ctx.stroke(hood, with: .color(CartoonPalette.ink), lineWidth: 1.6)
+                    }
+
+                    // Expressive cartoon eyes & mouth
+                    let eyeY = h * 0.37
+                    let eyeR = w * 0.036
+                    ctx.fill(Path(ellipseIn: CGRect(x: cx - w * 0.10 - eyeR, y: eyeY - eyeR, width: eyeR * 2, height: eyeR * 2)), with: .color(CartoonPalette.ink))
+                    ctx.fill(Path(ellipseIn: CGRect(x: cx + w * 0.10 - eyeR, y: eyeY - eyeR, width: eyeR * 2, height: eyeR * 2)), with: .color(CartoonPalette.ink))
+
+                    if kind.isGood {
+                        // Rosy cheeks + happy smile
+                        ctx.fill(Path(ellipseIn: CGRect(x: cx - w * 0.17, y: h * 0.40, width: w * 0.08, height: h * 0.05)), with: .color(Color(hex: "#FB7185").opacity(0.65)))
+                        ctx.fill(Path(ellipseIn: CGRect(x: cx + w * 0.09, y: h * 0.40, width: w * 0.08, height: h * 0.05)), with: .color(Color(hex: "#FB7185").opacity(0.65)))
+                        var smile = Path()
+                        smile.move(to: CGPoint(x: cx - w * 0.07, y: h * 0.44))
+                        smile.addQuadCurve(to: CGPoint(x: cx + w * 0.07, y: h * 0.44), control: CGPoint(x: cx, y: h * 0.50))
+                        ctx.stroke(smile, with: .color(CartoonPalette.ink), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                    } else {
+                        // Mischievous zigzag grin
+                        var smirk = Path()
+                        smirk.move(to: CGPoint(x: cx - w * 0.08, y: h * 0.45))
+                        smirk.addQuadCurve(to: CGPoint(x: cx + w * 0.08, y: h * 0.45), control: CGPoint(x: cx, y: h * 0.40))
+                        ctx.stroke(smirk, with: .color(CartoonPalette.ink), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                    }
+                }
+                .frame(width: size, height: size)
+                .shadow(color: accent.opacity(0.45), radius: 4, y: 2)
+
+                // Tiny floating sparkle or lightning badge at top-right
+                Text(kind.isGood ? "✨" : "⚡")
+                    .font(.system(size: max(10, size * 0.25)))
+                    .offset(x: size * 0.36, y: -size * 0.34)
+            }
+            .offset(y: floatUp ? -4 : 2)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 1.15).repeatForever(autoreverses: true)) {
+                    floatUp = true
+                }
+            }
+
+            if showLabel {
+                let tagText: String = {
+                    let base = kind.shortLabel.text(language)
+                    if let t = turnsLeft {
+                        return language == .zh ? "\(base)·\(t)天" : "\(base)·\(t)d"
+                    }
+                    return base
+                }()
+                Text(tagText)
+                    .font(.system(size: max(8.5, size * 0.175), weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 1.5)
+                    .background(Capsule().fill(accent))
+                    .overlay(Capsule().stroke(kind.isGood ? Color(hex: "#FFF3B0") : Color(hex: "#E9D5FF"), lineWidth: 1.4))
+                    .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.1))
+                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+            }
+        }
+    }
+}
+
+// MARK: - Cute Map Vehicle Badge for Motorcycle (2 Dice) & Sports Car (3 Dice)
+
+public struct RichmanVehicleRideBadgeView: View {
+    let vehicle: VehicleKind
+
+    public init(vehicle: VehicleKind) {
+        self.vehicle = vehicle
+    }
+
+    public var body: some View {
+        HStack(spacing: 2) {
+            Text(vehicle.emoji)
+                .font(.system(size: 17))
+            Text("\(vehicle.maxDice)🎲")
+                .font(.system(size: 9.5, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 2.5)
+        .background(
+            Capsule().fill(
+                LinearGradient(
+                    colors: vehicle == .car
+                        ? [Color(hex: "#FB7185"), Color(hex: "#DC2626")]
+                        : [Color(hex: "#FB923C"), Color(hex: "#EA580C")],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        )
+        .overlay(Capsule().stroke(Color(hex: "#FFF3B0"), lineWidth: 1.6))
+        .overlay(Capsule().stroke(CartoonPalette.ink, lineWidth: 1.3))
+        .shadow(color: .black.opacity(0.32), radius: 3, y: 2)
     }
 }

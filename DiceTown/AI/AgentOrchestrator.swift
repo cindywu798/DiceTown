@@ -99,8 +99,12 @@ public final class AgentOrchestrator: ObservableObject {
                     }
                 }
 
-                // 3. Roll dice!
+                // 3. Pick optimal dice count for Motorcycle (1–2) or Sports Car (1–3), then roll!
                 if engine.phase == .preRoll && engine.currentPlayerIndex == pid {
+                    if engine.config.isRichmanFunHD && engine.players[pid].vehicle.maxDice > 1 {
+                        let diceCount = LocalStrategyAgent.chooseBestDiceCount(for: pid, in: engine)
+                        engine.setSelectedDiceCount(diceCount, for: pid)
+                    }
                     engine.startAnimatedRoll()
                 }
             }
@@ -159,7 +163,7 @@ public final class AgentOrchestrator: ObservableObject {
             launchAITask(playerId: pid, engine: engine) { [weak engine] in
                 guard let engine, engine.currentPlayerIndex == pid else { return }
                 let pref: CommercialLandmark = engine.players[pid].persona == .panda ? .researchLab : (engine.players[pid].persona == .duck ? .resortHotel : .shoppingMall)
-                if engine.canBuildHouse(on: tileId, by: pid) && engine.players[pid].cash >= engine.effectiveBuildCost(for: tileId) + 160 {
+                if engine.canBuildHouse(on: tileId, by: pid) && engine.players[pid].cash >= engine.effectiveBuildCost(for: tileId, builderId: pid) + 160 {
                     engine.buildHouse(on: tileId, by: pid, preferredLandmark: pref)
                 }
                 engine.skipOwnUpgrade()

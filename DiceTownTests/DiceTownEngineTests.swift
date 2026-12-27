@@ -481,4 +481,87 @@ final class DiceTownEngineTests: XCTestCase {
             XCTFail("Expected Richman Fun HD 4-AI simulation to finish cleanly, ended in \(engine.phase)")
         }
     }
+
+    func testRichmanV16VehiclesMultiDiceSpiritPossessionAndDirectMapTargets() {
+        let engine = makeRichmanEngine()
+
+        // 1. Default On Foot = 1 Die (1–6 steps), Motorcycle = 2 Dice (selectable 1–2), Sports Car = 3 Dice (selectable 1–3)!
+        XCTAssertEqual(engine.players[0].vehicle, .foot)
+        XCTAssertEqual(engine.effectiveDiceCount(for: 0), 1)
+        engine.rollAndMoveInstant()
+        XCTAssertEqual(engine.diceValues.count, 1)
+        XCTAssertTrue((1...6).contains(engine.players[0].position))
+
+        // Equip Motorcycle via card -> switches to 2 dice and allows toggling 1 or 2 dice!
+        engine.phase = .preRoll
+        engine.players[0].position = 0
+        let motoCard = StrategyCardInstance(kind: .motorcycleCard)
+        engine.players[0].strategyCards = [motoCard]
+        XCTAssertTrue(engine.playStrategyCard(cardId: motoCard.id, by: 0))
+        XCTAssertEqual(engine.players[0].vehicle, .motorcycle)
+        XCTAssertEqual(engine.effectiveDiceCount(for: 0), 2)
+        engine.setSelectedDiceCount(1, for: 0)
+        XCTAssertEqual(engine.effectiveDiceCount(for: 0), 1)
+        engine.setSelectedDiceCount(2, for: 0)
+        XCTAssertEqual(engine.effectiveDiceCount(for: 0), 2)
+        engine.rollAndMoveInstant(forcedDiceList: [4, 5])
+        XCTAssertEqual(engine.diceValues, [4, 5])
+        XCTAssertEqual(engine.players[0].position, 9)
+
+        // Equip Sports Car via card -> switches to 3 dice (3–18 steps) and Remote Dice up to 18!
+        engine.phase = .preRoll
+        engine.players[0].position = 0
+        let carCard = StrategyCardInstance(kind: .carCard)
+        engine.players[0].strategyCards = [carCard]
+        XCTAssertTrue(engine.playStrategyCard(cardId: carCard.id, by: 0))
+        XCTAssertEqual(engine.players[0].vehicle, .car)
+        XCTAssertEqual(engine.effectiveDiceCount(for: 0), 3)
+        XCTAssertEqual(engine.maxRemoteDiceSteps(for: 0), 18)
+        engine.rollAndMoveInstant(forcedDiceList: [6, 5, 4])
+        XCTAssertEqual(engine.diceValues, [6, 5, 4])
+        XCTAssertEqual(engine.players[0].position, 15)
+
+        // 2. Direct On-Map Target Ranges (Roadblock/TimeBomb ±10 both ahead and behind; Remote Dice 1–18 with Car)
+        engine.players[0].position = 5
+        let rbTargets = engine.validMapTargetTiles(for: .roadblock, playerId: 0)
+        XCTAssertTrue(rbTargets.contains(15)) // +10 ahead
+        XCTAssertTrue(rbTargets.contains(35)) // -10 behind (wrapped!)
+        XCTAssertFalse(rbTargets.contains(5)) // not self tile
+        let remoteTargets = engine.validMapTargetTiles(for: .remoteDice, playerId: 0)
+        XCTAssertEqual(remoteTargets.count, 18)
+        XCTAssertTrue(remoteTargets.contains(23)) // +18 with Car!
+
+        // 3. Wealth God (大财神) free land buy + free upgrade + kicks away Misfortune God!
+        engine.attachSpirit(.misfortune, to: 0)
+        XCTAssertEqual(engine.players[0].attachedSpirit?.kind, .misfortune)
+        let normalPrice = BoardDefinition.tile(6).price
+        XCTAssertGreaterThan(engine.effectivePurchasePrice(for: 6, buyerId: 0), normalPrice) // Misfortune +50%!
+
+        engine.attachSpirit(.wealth, to: 0)
+        XCTAssertEqual(engine.players[0].attachedSpirit?.kind, .wealth) // Kicked away Misfortune!
+        XCTAssertEqual(engine.effectivePurchasePrice(for: 6, buyerId: 0), 0) // Wealth God FREE buy!
+        let cashBeforeBuy = engine.players[0].cash
+        engine.players[0].position = 6
+        engine.phase = .landingBuyOrAuction(tileId: 6)
+        engine.buyCurrentProperty()
+        XCTAssertEqual(engine.ownership[6]?.ownerId, 0)
+        XCTAssertEqual(engine.players[0].cash, cashBeforeBuy) // $0 spent!
+
+        // Wealth God FREE upgrade when standing on own tile!
+        engine.upgradedThisTurn = false
+        XCTAssertEqual(engine.effectiveBuildCost(for: 6, builderId: 0), 0)
+        XCTAssertTrue(engine.buildHouse(on: 6, by: 0))
+        XCTAssertEqual(engine.ownership[6]?.houses, 1)
+        XCTAssertEqual(engine.players[0].cash, cashBeforeBuy) // Still $0 spent!
+
+        // 4. Pass-by Transfer of Misfortune God (祸水东引 — passing rival transfers Misfortune God!)
+        engine.attachSpirit(.misfortune, to: 0)
+        engine.players[0].position = 10
+        engine.players[1].position = 12
+        engine.players[1].attachedSpirit = nil
+        engine.phase = .preRoll
+        engine.rollAndMoveInstant(forcedDiceList: [4]) // walks 11 -> 12 (passes player 1!) -> 13 -> 14
+        XCTAssertNil(engine.players[0].attachedSpirit)
+        XCTAssertEqual(engine.players[1].attachedSpirit?.kind, .misfortune)
+    }
 }

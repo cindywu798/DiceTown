@@ -116,17 +116,17 @@ public struct RulesGuideSheet: View {
                     guideSection(
                         title: lang == .zh ? "✨ 欢乐大富翁 4 Fun 模式特色" : "✨ Richman 4 Fun HD Mode Features",
                         bullets: lang == .zh ? [
-                            "游走神明附身：地图上随机游走 5 位萌神，经过即附身 3–4 回合——🧧小财神（收租+50%且免租免税）、🍀小福神（踩自家地免费升级+起点多送点券）、⛰️土地公（空地/对手空地免费收编）、😈小衰神（租金税费翻倍）、💨小穷神（每回合掉钱）。",
+                            "立体神明附身与祸水东引：地图上飘浮游走 5 位神明，经过即附身 4–5 天并悬浮在角色肩旁——🧧大财神（买地/建房全免单、免租免税、收租+50%）、🍀小福神（踩自家地免费升级+每回合送点券）、⛰️土地公（免费占空地/强占对手空地）、😈大衰神（租金税费翻倍、买地建房+50%）、💨小穷神（每回合掉 $100）。身上有衰神/穷神时，路过对手可自动传给对方，或用好神踢飞/送神卡驱散！",
+                            "载具与多骰子（摩托 2 骰 · 汽车 3 骰）：默认步行掷 1 颗骰子；在卡片屋兑换或使用🏍️机车卡可装备摩托车（自由切换 1–2 颗骰子），使用🚗汽车卡升级小汽车（自由切换 1–3 颗骰子），疾驰全图！",
+                            "地图直接点选放道具：点击手牌中的🚧路障、💣定时炸弹、🎯遥控骰子、🦖怪兽或🏗️建屋卡后，可直接在 2.5D 地图上点击发光高亮的马路、建筑或对手角色释放，无需繁琐弹窗！",
                             "实时小镇股市：6 支原创萌系股票每轮涨跌，可随时买卖，配合📈股市红卡（连续涨停）与📉股市黑卡（砸盘跌停）轻松套利！",
-                            "点券与卡片屋：经过起点或游玩 3 款内置小游戏（天降金币雨、欢乐射神明、猜猜萌兔兔）赚取点券，在🏪卡片屋自由兑换 14 种策略卡片。",
-                            "自由升级与商业地标：4 Fun 模式无需集齐色组即可升级自有地块，升至 Lv.5 可任选🏬超级购物中心、🔬糖果研究所或🏨星级度假酒店！",
-                            "银行存款与利息：现金与🏦银行存款分离，每 5 轮派发 10% 银行利息与 5% 持股股息，遇大额租金自动垫付。"
+                            "2格商业用地 & 1–6 转盘：4 块占 2 格的大型商业用地可建🏨度假大酒店（转 1–6 天强制住店）或🏬超级购物中心（转 1–6 倍消费），手牌上限 20 张且掷骰前后皆可自由出卡！"
                         ] : [
-                            "Roaming Town Spirits: 5 cute spirits wander the board — 🧧Wealth Spirit (+50% rent & $0 paid), 🍀Blessing Spirit (free upgrades & bonus tickets), ⛰️Land Spirit (free land claims), 😈Misfortune Imp (2× rent paid), and 💨Broke Imp (-$80/turn).",
-                            "Live Stock Market: Trade 6 original DiceTown stocks anytime on your turn, and trigger +10% Limit-Up or -10% Limit-Down waves with Red/Black cards!",
-                            "Point Tickets & Card Shop: Win Point Tickets in 3 playable Arcade mini-games (Coin Catching, Spirit Pop, Hiding Rabbit) and shop all 14 cards at 🏪 Card Shops.",
-                            "Free Upgrades & Commercial Landmarks: Upgrade any owned plot directly to Lv.5 and pick 🏬 Mega Mall, 🔬 Candy Research Lab, or 🏨 Grand Resort Hotel!",
-                            "Bank Deposits & Dividends: Separate safe Bank Deposits earn +10% interest every 5 rounds alongside +5% stock dividends!"
+                            "Roaming God Possession & Pass-On: 5 illustrated gods hover on the road & beside possessed players — 🧧Wealth God (FREE land & upgrades, $0 rent/tax, +50% rent), 🍀Blessing God (free upgrades & +15🎫/turn), ⛰️Land God (free land claims), 😈Misfortune God (2× rent/tax, +50% buy/build), and 💨Broke Imp (-$100/turn). Pass by a rival to dump bad gods onto them!",
+                            "Vehicles & 1–3 Dice: Walk with 1 die by default; equip 🏍️Motorcycle (choose 1–2 dice) or 🚗Sports Car (choose 1–3 dice) from your hand or the Card Shop!",
+                            "Direct On-Map Card Targeting: Tap 🚧Roadblock, 💣Time Bomb, 🎯Remote Dice, 🦖Dino Stomp, or 🏗️Free Upgrade, then tap glowing tiles or rivals right on the 2.5D map!",
+                            "Live Stock Market: Trade 6 DiceTown stocks anytime and manipulate prices with Red/Black Stock Cards!",
+                            "2-Tile Commercial Lots & 1–6 Spin Wheel: Build 🏨Grand Hotel (1–6 day stay) or 🏬Mega Mall (1–6× spree) on 2-tile lots, with a 20-card pouch playable pre- or post-roll!"
                         ]
                     )
 

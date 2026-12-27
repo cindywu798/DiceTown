@@ -237,11 +237,11 @@ public struct PropertyOwnership: Codable, Hashable, Sendable {
 // MARK: - Roaming Town Spirits (Richman 4 Fun God Possession System)
 
 public enum TownSpiritKind: String, Codable, CaseIterable, Hashable, Sendable {
-    case wealth      // 小财神: +50% rent collected, $0 rent paid & $0 tax
-    case blessing    // 小福神: Free +1 house upgrade when landing on own tile + extra point tickets
+    case wealth      // 大财神: Free land buy & build, +50% rent collected, $0 rent paid & $0 tax
+    case blessing    // 小福神: Free +1 house upgrade on own tile, +15 tickets/turn & double GO tickets
     case land        // 土地公: Free claim on unowned land or free takeover of unbuilt rival land
-    case misfortune  // 小衰神: Rent & taxes paid are DOUBLED!
-    case broke       // 小穷神: Leaks $80 cash at start of each turn
+    case misfortune  // 大衰神: Rent & taxes paid DOUBLED, buy/build +50%; transfers when passing rivals!
+    case broke       // 小穷神: Leaks $100 cash/turn & +25% rent paid; transfers when passing rivals!
 
     public var isGood: Bool {
         switch self {
@@ -252,21 +252,31 @@ public enum TownSpiritKind: String, Codable, CaseIterable, Hashable, Sendable {
 
     public var title: LocalizedText {
         switch self {
-        case .wealth:     return LocalizedText("小财神", "Wealth Spirit")
-        case .blessing:   return LocalizedText("小福神", "Blessing Spirit")
-        case .land:       return LocalizedText("土地公", "Land Spirit")
-        case .misfortune: return LocalizedText("小衰神", "Misfortune Imp")
+        case .wealth:     return LocalizedText("大财神", "Wealth God")
+        case .blessing:   return LocalizedText("小福神", "Blessing God")
+        case .land:       return LocalizedText("土地公", "Land God")
+        case .misfortune: return LocalizedText("大衰神", "Misfortune God")
         case .broke:      return LocalizedText("小穷神", "Broke Imp")
+        }
+    }
+
+    public var shortLabel: LocalizedText {
+        switch self {
+        case .wealth:     return LocalizedText("财神", "Wealth")
+        case .blessing:   return LocalizedText("福神", "Bless")
+        case .land:       return LocalizedText("土地公", "Land")
+        case .misfortune: return LocalizedText("衰神", "Jinx")
+        case .broke:      return LocalizedText("穷神", "Broke")
         }
     }
 
     public var detail: LocalizedText {
         switch self {
-        case .wealth:     return LocalizedText("附身期间收租 +50%，且免缴一切过路费与税费！", "Collect +50% rent and pay $0 rent & $0 tax while attached!")
-        case .blessing:   return LocalizedText("踩到自己地产免费升级 1 级，路过起点多送 20 点券！", "Free +1 house upgrade on your land & +20 bonus Point Tickets at START!")
-        case .land:       return LocalizedText("踩到空地免费赠送，踩到对手未建房地皮直接免费收编！", "Claim unowned land FREE or take over rival unbuilt land FREE!")
-        case .misfortune: return LocalizedText("哎呀倒霉！附身期间缴纳的过路费与税费翻倍！快用送神卡！", "Uh oh! Rent & taxes you pay are DOUBLED! Use a Banish Card!")
-        case .broke:      return LocalizedText("口袋破洞啦！每回合开始自动掉落 $80 现金！", "Leaky pockets! Lose $80 cash at the start of every turn!")
+        case .wealth:     return LocalizedText("附身期间买地建房全免单、免缴过路费与税费，收租还 +50%！", "Free land & upgrades, $0 rent/tax paid, and +50% rent collected!")
+        case .blessing:   return LocalizedText("踩自家地免费升 1 级，每回合赠 +15 点券，过起点双倍点券！", "Free +1 upgrade on own land, +15🎫/turn & double START tickets!")
+        case .land:       return LocalizedText("踩空地免费白拿，踩对手未建房地皮直接免费强占收编！", "Claim unowned land FREE or take over rival unbuilt land FREE!")
+        case .misfortune: return LocalizedText("霉运附体！过路费与税费翻倍、买地建房加价 50%！路过对手可甩给TA或用送神卡！", "2× rent & tax paid, +50% buy/build cost! Pass a rival to transfer or use Banish!")
+        case .broke:      return LocalizedText("口袋漏财！每回合自动掉 $100 且多付 25% 租金！路过对手可甩给TA！", "Lose $100 every turn & +25% rent paid! Pass a rival to transfer or Banish!")
         }
     }
 
@@ -282,8 +292,8 @@ public enum TownSpiritKind: String, Codable, CaseIterable, Hashable, Sendable {
 
     public var defaultDuration: Int {
         switch self {
-        case .wealth, .blessing: return 4
-        case .land, .misfortune, .broke: return 3
+        case .wealth, .blessing: return 5
+        case .land, .misfortune, .broke: return 4
         }
     }
 
@@ -305,6 +315,65 @@ public struct AttachedSpirit: Codable, Hashable, Sendable {
     public init(kind: TownSpiritKind, remainingTurns: Int? = nil) {
         self.kind = kind
         self.remainingTurns = remainingTurns ?? kind.defaultDuration
+    }
+}
+
+/// Dramatic on-screen banner triggered when a deity attaches, kicks out a bad spirit, or transfers on pass-by.
+public struct SpiritPossessionNotice: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let spirit: TownSpiritKind
+    public let playerName: String
+    public let headline: String
+    public let subline: String
+    public let turnsLeft: Int
+
+    public init(id: UUID = UUID(), spirit: TownSpiritKind, playerName: String, headline: String, subline: String, turnsLeft: Int) {
+        self.id = id
+        self.spirit = spirit
+        self.playerName = playerName
+        self.headline = headline
+        self.subline = subline
+        self.turnsLeft = turnsLeft
+    }
+}
+
+// MARK: - Richman 4 Fun Vehicles (Foot = 1 Die, Motorcycle = 2 Dice, Car = 3 Dice)
+
+public enum VehicleKind: String, Codable, CaseIterable, Hashable, Sendable {
+    case foot
+    case motorcycle
+    case car
+
+    public var maxDice: Int {
+        switch self {
+        case .foot:       return 1
+        case .motorcycle: return 2
+        case .car:        return 3
+        }
+    }
+
+    public var title: LocalizedText {
+        switch self {
+        case .foot:       return LocalizedText("步行", "On Foot")
+        case .motorcycle: return LocalizedText("摩托车", "Motorcycle")
+        case .car:        return LocalizedText("小汽车", "Sports Car")
+        }
+    }
+
+    public var emoji: String {
+        switch self {
+        case .foot:       return "👟"
+        case .motorcycle: return "🏍️"
+        case .car:        return "🚗"
+        }
+    }
+
+    public var accentHex: String {
+        switch self {
+        case .foot:       return "#64748B"
+        case .motorcycle: return "#F97316"
+        case .car:        return "#EF4444"
+        }
     }
 }
 
@@ -375,9 +444,11 @@ public enum MiniGameKind: String, Codable, CaseIterable, Identifiable, Hashable,
     }
 }
 
-// MARK: - Richman Strategy Cards (Expanded 13-Card Library)
+// MARK: - Richman Strategy Cards (Expanded 16-Card Library incl. Motorcycle & Car)
 
 public enum StrategyCardKind: String, Codable, CaseIterable, Hashable, Sendable {
+    case motorcycleCard // 机车卡: equips Motorcycle (roll 1–2 dice)
+    case carCard        // 汽车卡: equips Sports Car (roll 1–3 dice)
     case remoteDice     // 遥控骰子
     case turtleCard     // 乌龟卡: target moves 1 step per turn for 3 turns
     case roadblock      // 路障卡
@@ -395,6 +466,8 @@ public enum StrategyCardKind: String, Codable, CaseIterable, Hashable, Sendable 
 
     public var title: LocalizedText {
         switch self {
+        case .motorcycleCard: return LocalizedText("机车卡", "Motorcycle")
+        case .carCard:        return LocalizedText("汽车卡", "Sports Car")
         case .remoteDice:     return LocalizedText("遥控骰子", "Remote Dice")
         case .turtleCard:     return LocalizedText("乌龟慢步卡", "Turtle Card")
         case .roadblock:      return LocalizedText("路障卡", "Roadblock")
@@ -408,45 +481,51 @@ public enum StrategyCardKind: String, Codable, CaseIterable, Hashable, Sendable 
         case .redStockCard:   return LocalizedText("股市红卡", "Red Bull Card")
         case .blackStockCard: return LocalizedText("股市黑卡", "Black Bear Card")
         case .banishSpirit:   return LocalizedText("送神铃铛卡", "Banish Spirit")
-        case .fortuneSprite:  return LocalizedText("招财请神卡", "Wealth Spirit")
+        case .fortuneSprite:  return LocalizedText("招财请神卡", "Wealth God")
         }
     }
 
     public var detail: LocalizedText {
         switch self {
+        case .motorcycleCard:
+            return LocalizedText("装备酷炫摩托车！每次掷骰可自由选择 1–2 颗骰子（默认 2 颗）！", "Ride a Motorcycle! Choose 1 or 2 dice before every roll (default 2)!")
+        case .carCard:
+            return LocalizedText("升级拉风小汽车！每次掷骰可自由选择 1–3 颗骰子（默认 3 颗），全图疾驰！", "Drive a Sports Car! Choose 1, 2, or 3 dice before every roll (default 3)!")
         case .remoteDice:
-            return LocalizedText("掷骰前指定 1–12 任意步数，精准落子！", "Choose any exact roll from 1–12 before rolling!")
+            return LocalizedText("直接在地图上点选目标格子（1–12 步，汽车可达 18 步），精准落子！", "Tap any reachable road tile directly on the map (1–12, up to 18 with Car)!")
         case .turtleCard:
             return LocalizedText("让指定玩家（或自己）连续 3 回合每次只走 1 步！", "Slow a target player (or yourself!) to 1 step/turn for 3 turns!")
         case .roadblock:
-            return LocalizedText("在前方 1–10 格放置可爱路障，下一位经过的玩家会被拦停！", "Place a cute roadblock 1–10 tiles ahead; stops the next passerby!")
+            return LocalizedText("直接在地图上点击前后 10 格内任意马路放置路障，拦停下一位路过者！", "Tap any road tile within ±10 steps on the map to drop a Roadblock!")
         case .timeBomb:
-            return LocalizedText("在前方 1–10 格埋下卡通炸弹，踩中者进小镇诊所休养 2 回合！", "Plant a cartoon bomb 1–10 tiles ahead; victim rests 2 turns in Clinic!")
+            return LocalizedText("直接在地图上点击前后 10 格内任意马路埋放炸弹，踩中者进诊所休养 2 回合！", "Tap any road tile within ±10 steps on the map to plant a Time Bomb!")
         case .rentShield:
             return LocalizedText("开启泡泡护盾，全额免除下一次需要支付的租金！", "Activate a bubble shield canceling 100% of your next rent payment!")
         case .equalizeWealth:
             return LocalizedText("大富翁经典神卡！将所有未破产玩家的现金平分！", "Classic Richman comeback! Pools and divides everyone's cash equally!")
         case .stayCard:
-            return LocalizedText("让指定对手下回合原地停留一次，再次触发脚下地块！", "Freezes a chosen rival on their tile next turn, triggering it again!")
+            return LocalizedText("点击对手让其下回合原地停留一次，再次触发脚下地块！", "Tap a rival to freeze them on their tile next turn, triggering it again!")
         case .buyoutCard:
             return LocalizedText("下次踩到空地享 5 折购地，或以 1.25 倍强购对手未建房地块！", "Next landing: 50% off unowned land, or buy a rival's unbuilt tile at 1.25×!")
         case .monsterCard:
-            return LocalizedText("召唤萌萌小恐龙，把对手某处已建房地块踩低 2 级（拆毁地标）！", "Summon Mini-Dino to stomp a rival's upgraded property down by 2 levels!")
+            return LocalizedText("直接点击对手建筑召唤小恐龙，踩低 2 级（拆毁地标）！", "Tap a rival's building on the map to stomp it down by 2 levels!")
         case .upgradeCard:
-            return LocalizedText("立刻为自己名下任意一处未满级地块免费加盖 1 级建筑！", "Instantly upgrade one of your owned properties +1 level for FREE!")
+            return LocalizedText("直接点击自己名下任意未满级地块，免费加盖 1 级建筑！", "Tap one of your owned plots on the map to upgrade it +1 level FREE!")
         case .redStockCard:
             return LocalizedText("指定一支小镇股票连续 2 轮强力 +10% 涨停！", "Force any chosen town stock to surge +10% Limit-Up for 2 rounds!")
         case .blackStockCard:
             return LocalizedText("指定一支小镇股票连续 2 轮 -10% 跌停砸盘！", "Force any chosen town stock to plunge -10% Limit-Down for 2 rounds!")
         case .banishSpirit:
-            return LocalizedText("摇响清风铃铛：立刻驱散附在自己身上的衰神/穷神，或赶走对手的财神！", "Ring the wind bell: banish your own bad imp OR shoo away a rival's good spirit!")
+            return LocalizedText("摇响清风铃铛：立刻驱散附在自己身上的衰神/穷神，或点对手赶走其财神！", "Ring the bell: banish your own bad god OR tap a rival to shoo their good god!")
         case .fortuneSprite:
-            return LocalizedText("请出小财神附身！收租 +50% 且免缴租金与税费！", "Summon the Wealth Spirit! +50% rent collected & pay $0 rent/tax!")
+            return LocalizedText("请出大财神附身！买地建房免单、免缴租金与税费、收租 +50%！", "Summon the Wealth God! Free land & upgrades, $0 rent/tax, +50% rent!")
         }
     }
 
     public var emoji: String {
         switch self {
+        case .motorcycleCard: return "🏍️"
+        case .carCard:        return "🚗"
         case .remoteDice:     return "🎯"
         case .turtleCard:     return "🐢"
         case .roadblock:      return "🚧"
@@ -466,6 +545,8 @@ public enum StrategyCardKind: String, Codable, CaseIterable, Hashable, Sendable 
 
     public var accentHex: String {
         switch self {
+        case .motorcycleCard: return "#F97316"
+        case .carCard:        return "#EF4444"
         case .remoteDice:     return "#3B82F6"
         case .turtleCard:     return "#22C55E"
         case .roadblock:      return "#F97316"
@@ -486,12 +567,13 @@ public enum StrategyCardKind: String, Codable, CaseIterable, Hashable, Sendable 
     /// Cost in Point Tickets (点券) inside the Richman Fun HD Card Shop.
     public var ticketCost: Int {
         switch self {
-        case .roadblock, .banishSpirit:                    return 20
-        case .turtleCard, .stayCard:                       return 25
-        case .remoteDice, .rentShield, .redStockCard, .blackStockCard: return 30
-        case .timeBomb, .upgradeCard:                      return 35
-        case .buyoutCard, .fortuneSprite:                  return 40
-        case .equalizeWealth, .monsterCard:                return 45
+        case .roadblock, .banishSpirit:                                    return 20
+        case .turtleCard, .stayCard:                                       return 25
+        case .motorcycleCard, .remoteDice, .rentShield, .redStockCard, .blackStockCard: return 30
+        case .timeBomb, .upgradeCard:                                      return 35
+        case .buyoutCard, .fortuneSprite:                                  return 40
+        case .equalizeWealth, .monsterCard:                                return 45
+        case .carCard:                                                     return 50
         }
     }
 
@@ -806,7 +888,9 @@ public struct PlayerState: Identifiable, Codable, Hashable, Sendable {
     public var jailFreeCards: Int = 0
     public var isBankrupt: Bool = false
 
-    // Richman Strategy Cards & Spirit state
+    // Richman Strategy Cards, Vehicles & Spirit state
+    public var vehicle: VehicleKind = .foot
+    public var selectedDiceCount: Int = 1
     public var strategyCards: [StrategyCardInstance] = []
     public var attachedSpirit: AttachedSpirit? = nil
     public var hasRentShield: Bool = false
